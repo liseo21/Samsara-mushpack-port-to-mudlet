@@ -1,0 +1,236 @@
+# InfernoMOO soundpack for Mudlet
+
+A port of the InfernoMOO MUSHclient soundpack to Mudlet, made to work with
+the NVDA screen reader. See [PLAN.md](PLAN.md) for how it was built and
+[CHANGELOG.md](CHANGELOG.md) for each version.
+
+## What it does
+- All 560 soundpack triggers, with their sounds, area music and ambience.
+- Volume keys (F5, F6, F7), saved between sessions.
+- Channel history with the same Alt keys as MUSHclient.
+- Ctrl+1 to Ctrl+0 to read recent lines of output, and Ctrl+Shift keys to
+  move through the output.
+- Game text speech on and off (Ctrl+Shift+F12 or `tts`).
+- Logging game output to a text file (Ctrl+Shift+L or `mud log`).
+- The soundpack's aliases and numpad keys.
+
+## Set up from a fresh start
+You need Mudlet (4.19 or later) and Python (`py`) to build the package.
+The soundpack's sounds are in this project's `sounds` folder.
+
+1. **Build the package.** In this folder, run
+   `py converter/build.py --with-sounds`. It makes
+   `build\InfernoMOO-with-sounds.mpackage` (about 155 MB), with the sounds
+   inside, and the small `build\InfernoMOO.mpackage` without them (for
+   people who keep the sounds in their own folder). Add `--sounds FOLDER`
+   to take the sounds from another folder.
+2. **Make a Mudlet profile.** In Mudlet's profile window press New, and
+   give it a name, server `moo.samsara-moo.com` and port `7999`. Leave
+   secure connection off.
+   - If the Connect button is hard to reach with NVDA, make a desktop
+     shortcut that opens the profile straight away. In this folder run:
+     `powershell -ExecutionPolicy Bypass -File tools\make_shortcut.ps1 -Profile NAME`
+     (NAME is the profile's name; Samsara if you leave it out). It makes
+     "Mudlet NAME" on the desktop. It uses Mudlet's launcher, so it keeps
+     working after Mudlet updates. Then press Alt+C, or the toolbar's
+     Connect, if it doesn't connect by itself.
+3. **Install the soundpack.** Press Alt+O for the Package Manager, choose
+   Install and give the full path of
+   `build\InfernoMOO-with-sounds.mpackage`. NVDA reads "InfernoMOO
+   soundpack ... loaded". Type `mud test` to hear a beep.
+4. **Only with the small package:** set your sound folder, for example
+   `mud sounds C:\path\to\Inferno`, then `mud test` to hear a beep.
+5. **Read the output with NVDA** (optional). Press Alt+P for Preferences
+   and set the key that switches between the input line and the main
+   window, for example Ctrl+Tab. Then that key moves you to the output,
+   where you read with the arrows.
+
+To update, remove InfernoMOO in the Package Manager and install the new
+`build\InfernoMOO.mpackage`. Your settings are kept.
+
+## Help in Mudlet
+Soundpack commands start with `mud`, for example `mud help`. The older
+`inferno` start (`inferno help`) still works too.
+
+`mud help` lists everything. For one part only, type `mud help`
+and a topic: `sounds`, `history`, `lines`, `review`, `speech`, `log`, `keys`, `aliases` or
+`settings`.
+
+## Commands
+| Command | What it does |
+|---|---|
+| `mud help` | List everything |
+| `mud help TOPIC` | One part of the list: sounds, history, lines, review, speech, log, keys, aliases, settings |
+| `mud sounds` | Say where the sound folder is, or that the package's sounds are in use |
+| `mud sounds FOLDER` | Set the sound folder (remembered; comes before the package's sounds) |
+| `mud sounds package` | Forget the set folder and use the sounds inside the package |
+| `mud sounds missing` | List the soundpack's sounds that aren't in the folder |
+| `mud sounds standins on`, `mud sounds standins off` | Play close matches for missing sounds, or stay silent (off at first) |
+| `mud test` | Play a test beep |
+| `mud volume` | Say the general, music and ambience volumes |
+| `mud volume KIND N` | Set general, music or ambience (g, m, a) to N, 0 to 100 (remembered) |
+| `mud volume up` | Turn the chosen volume up by 5 (F6) |
+| `mud volume down` | Turn the chosen volume down by 5 (F5) |
+| `mud volume next` | Choose general, music or ambience volume (F7) |
+| `mud speech`, or `tts status` | Say whether game text is read out |
+| `mud speech toggle`, or `tts` | Game text speech on or off (Ctrl+Shift+F12) |
+| `mud speech on` / `off`, or `tts on` / `tts off` | Turn game text speech on or off |
+
+## Keys
+| Key | What it does |
+|---|---|
+| F5 | Chosen volume down (`mud volume down`) |
+| F6 | Chosen volume up (`mud volume up`) |
+| F7 | Choose general, music or ambience volume (`mud volume next`) |
+| Shift+Enter | Sends `power` to the game |
+| Ctrl+Shift+Enter | Sends `feint` to the game |
+| Ctrl+Shift+F12 | Game text speech on or off (`mud speech toggle`, or type `tts`) |
+| Numpad (Num Lock on) | 8 2 4 6 north, south, west, east; 7 9 1 3 nw, ne, sw, se; `-` up; `+` down; 0 look; 5 WHO; `/` inventory; `*` score; `.` hide |
+
+The numpad keys only work with Num Lock on. With Num Lock off the keypad
+stays free for NVDA's review cursor.
+
+## Speech
+Mudlet reads new game text through your screen reader itself (the
+"Announce incoming text in screen reader" setting, on by default). The
+soundpack doesn't change that; Ctrl+Shift+F12 or `tts` just turns it off
+and on again, as MUSHclient's MushReader did. `tts on`, `tts off` and
+`tts status` work too, without typing the soundpack's name. Soundpack messages and
+channel history are still spoken while game text is off.
+
+### Substitutions
+Off at first, from MUSHclient's MushReader. Change what NVDA says for a
+line you see often, or silence it. While substitutions are on, the
+soundpack reads game text instead of Mudlet (lines the soundpack hides are
+never read); `mud subst off` gives the reading back to Mudlet.
+
+| Command | What it does |
+|---|---|
+| `mud subst on`, `mud subst off` | Turn substitutions on or off |
+| `mud subst` | Say whether they're on, and how many are saved |
+| `mud subst add LINE==WORDS` | Say WORDS instead of LINE (the whole line, exactly as the game sends it) |
+| `mud subst add LINE==!skip` | Don't read LINE at all |
+| `mud subst remove LINE` | Remove a substitution |
+| `mud subst list` | Read all substitutions |
+| `mud subst clear` | Remove all substitutions |
+
+If you ever remove the soundpack for good, type `mud subst off` first,
+so Mudlet reads game text again.
+
+### Stop speech when you press Enter
+Off at first. When on, NVDA stops reading old text each time you send a
+command, as MUSHclient's "interrupt on enter" did.
+
+| Key | Command | What it does |
+|---|---|---|
+| Ctrl+Alt+Enter | `mud interrupt toggle` | Turn it on or off |
+| | `mud interrupt on`, `mud interrupt off` | Turn it on or off |
+| | `mud interrupt` | Say whether it's on |
+
+## Channel history
+Channel messages, pages and mail are kept per channel (and all together
+in "all"), up to 1000 each, until you close Mudlet. They are read out
+through your screen reader.
+
+| Key | Command | What it does |
+|---|---|---|
+| Alt+Up / Alt+Down | `mud history prev` / `next` | Older / newer message |
+| Alt+Page Up / Page Down | `mud history prev10` / `next10` | 10 messages older / newer |
+| Alt+Home / Alt+End | `mud history first` / `last` | Oldest / newest message |
+| Alt+Space | `mud history repeat` | Say the current message again |
+| Alt+Left / Alt+Right | `mud history prevchannel` / `nextchannel` | Previous / next channel |
+| Alt+1 to Alt+0 | `mud history 1` to `10` | Read the 1st to 10th newest; press twice quickly to copy, three times to paste into the input line |
+| Alt+Shift+Space | `mud history copy` | Copy the current message |
+| Alt+Shift+Enter | `mud history open` | Open the channel in a text editor |
+| Alt+Shift+Left / Right | `mud history moveleft` / `moveright` | Move the channel in the list |
+| Alt+Shift+Delete | `mud history delete` | Delete the channel's history |
+| Alt+Shift+T | `mud history timestamps`, or type `timestamp` | Spoken times ("2 minutes ago") on or off |
+
+## Recent lines
+| Key | Command | What it does |
+|---|---|---|
+| Ctrl+1 to Ctrl+0 | `mud lines 1` to `10` | Read the 1st to 10th newest line of output (blank lines skipped); press twice quickly to copy, three times to paste into the input line |
+
+## Reviewing the output
+Move through the output line by line without leaving the input line.
+Blank lines are skipped.
+
+| Key | Command | What it does |
+|---|---|---|
+| Ctrl+Shift+U | `mud review prev` | Previous line |
+| Ctrl+Shift+I | `mud review current` | Say the current line again |
+| Ctrl+Shift+O | `mud review next` | Next line |
+| Ctrl+Shift+Y | `mud review top` | Oldest line |
+| Ctrl+Shift+N | `mud review bottom` | Newest line |
+| Ctrl+Shift+H | `mud review where` | Say which line you're on |
+| Ctrl+Shift+Space | `mud review select` | Start a selection; press again to copy from there to here |
+| Ctrl+Shift+Alt+Space | `mud review selectspace` | The same, copied without line breaks |
+| Ctrl+Shift+Alt+S | `mud review snapshot` | Open all the output in a text editor |
+
+## Logging
+Saves game output to a plain text file, one per session, named by date
+and time, in the profile's `log` folder (for example
+`%USERPROFILE%\.config\mudlet\profiles\Samsara\log`).
+
+| Key | Command | What it does |
+|---|---|---|
+| Ctrl+Shift+L | `mud log` | Logging on or off |
+| | `mud log on`, `mud log off` | Turn logging on or off |
+| | `mud log auto on` | Start logging whenever Mudlet opens the profile (off at first) |
+| | `mud log auto off` | Don't start logging by itself |
+| | `mud log auto` | Say whether logging starts by itself |
+
+## Soundpack aliases
+| Type | What it does |
+|---|---|
+| `autotrack` | Autotracking on or off |
+| `ss` | Stop music and ambience |
+| `craft on`, `craft off` | Show or hide crafting progress lines |
+| `sew`, `jew`, `guns`, `cook`, `chem` THING | `prep THING on` that skill |
+| `elec` THING, `aero` THING | `prep THING on electron`, `on console` |
+| `sel` THING | `select THING` |
+| `fish` PLACE | `cast pole to PLACE` |
+| `area` N | Set the area number (for testing) |
+| `pr` CODE | Print the value of Lua CODE (for testing) |
+
+## Settings
+All kept between sessions:
+
+| Setting | How to change it |
+|---|---|
+| Sound folder | `mud sounds FOLDER`, or `mud sounds package` for the sounds inside the package |
+| Stand-ins for missing sounds | `mud sounds standins on`, `mud sounds standins off` (off at first) |
+| Volumes | `mud volume`, or F5, F6, F7 |
+| Spoken times in channel history | `mud history timestamps`, or Alt+Shift+T |
+| Game text speech | `tts`, or Ctrl+Shift+F12 (Mudlet's own setting) |
+| Start logging by itself | `mud log auto on`, `mud log auto off` (off at first) |
+| Substitutions | `mud subst on`, `mud subst off` (off at first), and those you add |
+| Stop speech when you press Enter | `mud interrupt on`, `mud interrupt off`, or Ctrl+Alt+Enter (off at first) |
+
+## Not moved from MUSHclient
+- MushReader's `tts_stop` and `ftts`.
+- 29 sounds the soundpack asks for were already missing in MUSHclient,
+  and are missing from the original soundpack on GitHub too. They are
+  skipped quietly. `mud sounds missing` lists them, and
+  `mud sounds standins on` plays a close match for 15 of them (for
+  example the normal stairs sound for stairs in a hall).
+
+## For developers
+- `mudlet/helpers.lua`: the Lua that runs in Mudlet (sounds, settings,
+  commands, help).
+- `mudlet/history.lua`: channel history.
+- `mudlet/reader.lua`: substitutions (the soundpack's own reader).
+- `tools/make_shortcut.ps1`: makes the desktop shortcut for a profile.
+- `mudlet/lines.lua`: recent lines (Ctrl+1 to Ctrl+0) and the review cursor.
+- `converter/build.py`: builds the package (`--with-sounds` for the one
+  with sounds inside).
+- `sounds/`: the soundpack's 568 sounds, copied from the MUSHclient
+  soundpack (the same as olsonale/infernoMoo-soundpack on GitHub).
+- `converter/convert.py`: turns the MUSHclient triggers and script in
+  `inferno_moo.xml` into Mudlet ones.
+- Run the tests: `py -m unittest discover -s converter/tests`
+- `mushclient/`: the original MUSHclient files (`inferno_moo.xml`,
+  `Inferno.MCL`, `channel_history.xml`, `MushReader.xml` and the rest),
+  copies of the ones in the MUSHclient soundpack. If the soundpack
+  changes there, copy `inferno_moo.xml` into `mushclient/` and build
+  again.

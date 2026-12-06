@@ -1,0 +1,396 @@
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import build  # noqa: E402
+
+
+class BuildTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.out = build.build(self.tmp.name)
+        with zipfile.ZipFile(self.out) as z:
+            self.names = z.namelist()
+            self.config = z.read("config.lua").decode("utf-8")
+            self.xml = z.read("InfernoMOO.xml").decode("utf-8")
+        self.root = ET.fromstring(self.xml.split("\n", 2)[2])
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def script(self, name):
+        for s in self.root.findall(".//ScriptPackage//Script"):
+            if s.find("name").text == name:
+                return s.find("script").text
+        raise AssertionError(f"no script {name}")
+
+    def test_package_files(self):
+        self.assertEqual(sorted(self.names), ["InfernoMOO.xml", "config.lua"])
+        self.assertIn('mpackage = "InfernoMOO"', self.config)
+
+    def test_helpers_script_included_with_version(self):
+        scripts = self.root.findall(".//ScriptPackage//Script")
+        self.assertEqual([s.find("name").text for s in scripts],
+                         ["helpers", "sound list", "substitutions", "channel history",
+                          "recent lines", "soundpack"])
+        code = scripts[0].find("script").text
+        self.assertIn("function ppi.play", code)
+        self.assertIn(f'inferno.version = "{build.VERSION}"', code)
+        self.assertNotIn("@VERSION@", code)
+
+    def test_inferno_alias_wired_to_command(self):
+        aliases = self.root.findall(".//AliasPackage//Alias")
+        self.assertEqual(len(aliases), 3 + 14)
+        for a in aliases:
+            self.assertTrue(a.find("script").text)
+            self.assertTrue(a.find("regex").text)
+        import re
+        regex = aliases[0].find("regex").text
+        self.assertEqual(regex, r"^(?:mud|inferno)(?:\s+(.*))?$")
+        self.assertEqual(aliases[0].find("script").text, "inferno.command(matches[2])")
+        for typed, rest in (("mud help", "help"), ("inferno help", "help"), ("mud", None)):
+            self.assertEqual(re.match(regex, typed).group(1), rest)
+        for game in ("muddy", "mudhelp", "infernos"):
+            self.assertIsNone(re.match(regex, game))
+
+    def test_all_triggers_included_after_new_line_trigger(self):
+        triggers = self.root.findall(".//TriggerPackage//Trigger")
+        self.assertEqual(len(triggers), 560 + 1)
+        first = triggers[0]
+        self.assertEqual(first.find("script").text, "inferno.newLine()")
+        self.assertEqual(first.find("regexCodePropertyList/integer").text, build.PATTERN_LUA)
+        for t in triggers[1:]:
+            self.assertTrue(t.find("script").text.startswith("if not inferno.claim("))
+            self.assertEqual(t.find("regexCodePropertyList/integer").text, build.PATTERN_REGEX)
+
+    def test_trigger_patterns_are_valid_regex(self):
+        import re
+        for t in self.root.findall(".//TriggerPackage//Trigger")[1:]:
+            pattern = t.find("regexCodeList/string").text
+            re.compile(pattern)  # Python's regex is close enough to Mudlet's
+
+    def test_soundpack_script_ready_for_mudlet(self):
+        code = self.script("soundpack")
+        for gone in ("PPI.Load", 'require "wait"', "GetInfo", "Accelerator"):
+            self.assertNotIn(gone, code)
+        self.assertIn("function adjust_vol", code)
+        self.assertTrue(code.rstrip().endswith("OnPluginInstall()"))
+
+    def test_helpers_define_what_triggers_call(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        for name in ("function ppi.play", "function ppi.stop", "function ppi.slideVol",
+                     "function Note", "function Send", "function Execute",
+                     "function SetVariable", "function GetVariable",
+                     "function inferno.claim", "function inferno.newLine"):
+            self.assertIn(name, code)
+
+    def test_loops_tagged_apart_from_one_off_sounds(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        self.assertIn('tag = looping and "inferno-loop" or "inferno"', code)
+        self.assertIn('stopSounds({ tag = "inferno-loop" })', code)
+
+    def test_volume_command_uses_soundpack_save(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        soundpack = self.script("soundpack")
+        self.assertIn("save_vols()", code)
+        self.assertIn("function save_vols", soundpack)
+        for var in ("music_id", "amb_id"):
+            self.assertIn(var, code)
+            self.assertIn(var, soundpack)
+
+    def test_keys_wired_and_listed_in_help(self):
+        keys = self.root.findall(".//KeyPackage//Key")
+        found = {(int(k.find("keyCode").text), int(k.find("keyModifier").text)):
+                 k.find("script").text for k in keys}
+        keypad = {key: script for key, script in found.items() if key[1] == 0x20000000}
+        self.assertEqual(len(keypad), 15)
+        self.assertEqual(keypad[(0x38, 0x20000000)], "expandAlias([[north]])")
+        found = {key: script for key, script in found.items() if key[1] != 0x20000000}
+        self.assertEqual(len(found), len(build.KEYS), "two keys share a key combination")
+        for key, script in {
+            (0x01000034, 0): 'inferno.command("volume down")',
+            (0x01000035, 0): 'inferno.command("volume up")',
+            (0x01000036, 0): 'inferno.command("volume next")',
+            (0x01000004, 0x02000000): 'expandAlias("power")',
+            (0x01000004, 0x06000000): 'expandAlias("feint")',
+            (0x01000015, 0x08000000): 'inferno.command("history next")',
+            (0x01000012, 0x08000000): 'inferno.command("history prevchannel")',
+            (0x30, 0x08000000): 'inferno.command("history 10")',
+            (0x31, 0x08000000): 'inferno.command("history 1")',
+            (0x0100003B, 0x06000000): 'inferno.command("speech toggle")',
+            (0x31, 0x04000000): 'inferno.command("lines 1")',
+            (0x30, 0x04000000): 'inferno.command("lines 10")',
+        }.items():
+            self.assertEqual(found[key], script)
+        code = build.HELPERS.read_text(encoding="utf-8")
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        for words in ("F5", "F6", "F7", "Shift+Enter", "Ctrl+Shift+Enter", "Ctrl+Shift+F12",
+                      "mud volume up", "mud volume down", "mud volume next"):
+            self.assertIn(words, help_block)
+
+    def test_volume_steps_call_soundpack_functions(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        soundpack = self.script("soundpack")
+        for call, definition in (("adjust_vol(5)", "function adjust_vol"),
+                                 ("adjust_vol(-5)", "function adjust_vol"),
+                                 ("cycle_volume_options()", "function cycle_volume_options")):
+            self.assertIn(call, code)
+            self.assertIn(definition, soundpack)
+
+    def test_every_help_command_is_handled(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        commands = {line.split()[1] for line in help_block.splitlines()
+                    if line.strip().startswith("mud ")}
+        self.assertEqual(commands, {"help", "sounds", "test", "volume", "history", "speech",
+                                    "lines", "review", "log", "interrupt", "subst"})
+        for cmd in commands:
+            self.assertIn(f'cmd == "{cmd}"', code)
+
+    def test_history_keys_and_help_match_history_commands(self):
+        import re
+        history = build.HISTORY.read_text(encoding="utf-8")
+        code = build.HELPERS.read_text(encoding="utf-8")
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        handled = set(re.findall(r'^\s*\[?"?(\w+)"?\]? = function', history, re.M))
+        helped = set(re.findall(r"mud history (\w+)", help_block)) - {"N"}
+        self.assertEqual(handled, helped)
+        for name, _code, _mod, script in build.HISTORY_KEYS:
+            word = re.search(r'"history (\w+)"', script).group(1)
+            self.assertTrue(word in handled or 1 <= int(word) <= 10, word)
+            # Each key is named in the help, so NVDA users can find it.
+            key = name.split()[0]
+            if not re.match(r"Alt\+\d$", key):
+                self.assertIn(key, help_block, key)
+
+    def help_topic(self, help_block, topic):
+        """Python copy of inferno.helpTopic in helpers.lua."""
+        inside, lines = False, []
+        for line in help_block.split("\n"):
+            if line[:1].strip() and line.endswith(":"):
+                heading = line[:-1].lower()
+                inside = (heading.startswith(topic) or f"({topic}" in heading
+                          or f" {topic}" in heading)
+            elif line == "":
+                inside = False
+            if inside:
+                lines.append(line)
+        return lines
+
+    def test_help_topics(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        self.assertIn("function inferno.helpTopic", code)
+        self.assertIn("inferno.helpTopic(rest)", code)
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        for topic, expect in {
+            "sounds": "mud sounds FOLDER",
+            "volume": "mud volume up",
+            "history": "mud history next",
+            "channel": "mud history next",
+            "lines": "mud lines N",
+            "review": "mud review prev",
+            "log": "mud log auto on",
+            "speech": "tts on, tts off",
+            "keys": "Shift+Enter",
+            "aliases": "autotrack",
+            "settings": "Sound folder",
+        }.items():
+            lines = self.help_topic(help_block, topic)
+            self.assertTrue(lines, topic)
+            self.assertIn(expect, "\n".join(lines), topic)
+            self.assertTrue(lines[0].endswith(":"), topic)
+        self.assertEqual(self.help_topic(help_block, "nothing"), [])
+        # Every topic the help names is a real topic.
+        intro = help_block.split("\n\n", 1)[0]
+        for topic in ("sounds", "history", "lines", "review", "speech", "log", "keys",
+                      "aliases", "settings"):
+            self.assertIn(topic, intro)
+
+    def test_recent_lines_wired(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        lines = build.LINES.read_text(encoding="utf-8")
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        self.assertIn("inferno.lines.command(rest)", code)
+        for name in ("function l.command", "function l.get", "function l.recent"):
+            self.assertIn(name, lines)
+        for call in ("getLines(", "getLineCount()", "setClipboardText(", "appendCmdLine("):
+            self.assertIn(call, lines)
+        self.assertEqual(len(build.LINES_KEYS), 10)
+        self.assertIn("Ctrl+1 to", help_block)
+        self.assertIn("Ctrl+0", help_block)
+        # No key is used twice across the whole package.
+        combos = [(c, m) for _n, c, m, _s in build.KEYS]
+        self.assertEqual(len(combos), len(set(combos)))
+
+    def test_review_keys_and_help_match_review_commands(self):
+        import re
+        code = build.HELPERS.read_text(encoding="utf-8")
+        lines = build.LINES.read_text(encoding="utf-8")
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        self.assertIn("inferno.review.command(rest)", code)
+        table = lines.split("r.commands = {", 1)[1].split("\n}", 1)[0]
+        handled = set(re.findall(r"^\s*(\w+) = ", table, re.M))
+        helped = set(re.findall(r"mud review (\w+)", help_block))
+        self.assertEqual(handled, helped)
+        self.assertEqual(len(build.REVIEW_KEYS), 9)
+        for name, _code, _mod, script in build.REVIEW_KEYS:
+            word = re.search(r'"review (\w+)"', script).group(1)
+            self.assertIn(word, handled)
+            key = name.split()[0]
+            self.assertIn(key, help_block, key)
+        for words in ("Ctrl+Shift+U", "Ctrl+Shift+Alt+S"):
+            self.assertIn(words, help_block)
+
+    def test_logging_wired(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        self.assertIn("inferno.logCommand(rest)", code)
+        for word in ("on", "off", "toggle", "auto on", "auto off", "auto"):
+            self.assertIn(f'"{word}"', code)
+        self.assertIn("startLogging(on)", code)
+        # Starting by itself is a setting, off unless turned on.
+        self.assertIn("if inferno.settings.autoLog and startLogging then", code)
+        self.assertNotIn("autoLog = true", code)
+        found = {(c, m): s for _n, c, m, s in build.KEYS}
+        self.assertEqual(found[(ord("L"), 0x06000000)], 'inferno.command("log toggle")')
+        for words in ("Ctrl+Shift+L", "mud log on", "mud log auto on", "mud log auto off"):
+            self.assertIn(words, help_block)
+
+    def test_interrupt_on_enter_wired(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        self.assertIn("inferno.interruptCommand(rest)", code)
+        self.assertIn('registerAnonymousEventHandler("sysDataSendRequest", "inferno.onSend")', code)
+        self.assertIn("killAnonymousEventHandler(inferno.sendHandler)", code)
+        # Off unless turned on: only "on" or "toggle" set it true.
+        self.assertIn("if inferno.settings.interrupt then", code)
+        self.assertNotIn("interrupt = true\n}", code)
+        found = {(c, m): s for _n, c, m, s in build.KEYS}
+        self.assertEqual(found[(build.KEY_RETURN, build.MOD_CTRL | build.MOD_ALT)],
+                         'inferno.command("interrupt toggle")')
+        for words in ("Ctrl+Alt+Enter", "mud interrupt on", "mud interrupt off"):
+            self.assertIn(words, help_block)
+
+    def test_shortcut_script_uses_launcher(self):
+        script = (build.ROOT / "tools" / "make_shortcut.ps1").read_text(encoding="utf-8")
+        # The launcher, not a versioned app-x.y.z folder, so updates don't break it.
+        self.assertIn('"Mudlet_64_\\Mudlet.exe"', script)
+        self.assertNotIn("app-", script)
+        self.assertIn('"--profile=$MudletProfile"', script)
+        readme = (build.ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("tools\\make_shortcut.ps1", readme)
+
+    def test_substitutions_wired(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        reader = build.READER.read_text(encoding="utf-8")
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        self.assertIn("inferno.reader.command(rest)", code)
+        self.assertIn("inferno.reader.noteLine(line)", code)
+        self.assertIn("inferno.reader.sayMessage(text)", code)
+        self.assertIn("inferno.reader.setSpeaking(wanted)", code)
+        for word in ("on", "off", "add", "remove", "list", "clear"):
+            self.assertIn(f'word == "{word}"', reader)
+            self.assertIn(f"mud subst {word}" if word not in ("on", "off") else "mud subst on",
+                          help_block)
+        # Hidden lines aren't read; skips and changes are applied.
+        self.assertIn("r.current.hidden = true", reader)
+        self.assertIn('sub == "!skip"', reader)
+        # Off unless turned on, and Mudlet's own reading is given back.
+        self.assertIn("inferno.settings.subst.on == true", reader)
+        self.assertIn('setConfig("announceIncomingText", s.mudletAnnounced ~= false)', reader)
+
+    def test_missing_sounds_and_standins(self):
+        import re
+        code = build.HELPERS.read_text(encoding="utf-8")
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        listing = self.script("sound list")
+        self.assertIn("inferno.soundNames = {", listing)
+        self.assertIn("[[steps.pipe.ogg]]", listing)
+        # Names built at run time aren't listed as sounds.
+        self.assertNotIn("howl.ogg", listing)
+        self.assertNotIn("power.ogg]]", listing.replace("combat/power.ogg]]", ""))
+        self.assertIn("inferno.missingCommand()", code)
+        self.assertIn("inferno.standinsCommand(", code)
+        self.assertIn("file = inferno.standIn(file)", code)
+        # Off unless turned on.
+        self.assertIn("if not inferno.settings.standins", code)
+        for words in ("mud sounds missing", "mud sounds standins on"):
+            self.assertIn(words, help_block)
+        # Every stand-in replaces a listed sound with a different one.
+        table = code.split("inferno.standins = {", 1)[1].split("\n}", 1)[0]
+        pairs = re.findall(r'\["([^"]+)"\] = "([^"]+)"', table)
+        self.assertGreater(len(pairs), 10)
+        for missing, instead in pairs:
+            self.assertIn(f"[[{missing}]]", listing, missing)
+            self.assertNotEqual(missing, instead)
+        # In the project's sounds, stand-ins exist and the missing sounds don't.
+        folder = build.SOUNDS
+        if folder.exists():
+            for missing, instead in pairs:
+                self.assertFalse((folder / missing).exists(), missing)
+                self.assertTrue((folder / instead).exists(), instead)
+
+    def test_package_sounds_wired(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        self.assertIn('"/InfernoMOO/sounds/"', code)
+        # A set folder comes first, then the package's sounds.
+        update = code.split("function inferno.updatePath()", 1)[1].split("\nend", 1)[0]
+        self.assertLess(update.index("settings.soundFolder"),
+                        update.index("hasPackageSounds()"))
+        self.assertIn('lower == "package" then', code)
+        self.assertIn("inferno.usePackageSounds()", code)
+        self.assertIn("mud sounds package", help_block)
+        # "No folder" checks look at the sounds in use, not only the setting.
+        self.assertNotIn('if inferno.settings.soundFolder == "" then', code)
+
+    def test_build_with_sounds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sounds = Path(tmp) / "Inferno"
+            (sounds / "general").mkdir(parents=True)
+            (sounds / "general" / "beep.ogg").write_bytes(b"OggS")
+            (sounds / "notes.txt").write_text("not a sound")
+            out = build.build(Path(tmp) / "out", sounds=sounds)
+            self.assertEqual(out.name, "InfernoMOO-with-sounds.mpackage")
+            with zipfile.ZipFile(out) as z:
+                self.assertEqual(sorted(z.namelist()),
+                                 ["InfernoMOO.xml", "config.lua",
+                                  "sounds/general/beep.ogg"])
+                self.assertIn('mpackage = "InfernoMOO"',
+                              z.read("config.lua").decode("utf-8"))
+                info = z.getinfo("sounds/general/beep.ogg")
+                self.assertEqual(info.compress_type, zipfile.ZIP_STORED)
+            self.assertEqual(build.main(["--with-sounds", "--sounds",
+                                         str(Path(tmp) / "nowhere")]), 1)
+
+    def test_speech_toggle_wired(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        aliases = {a.find("name").text: a for a in self.root.findall(".//AliasPackage//Alias")}
+        import re
+        tts = aliases["tts"]
+        self.assertIn('inferno.command("speech " .. word)', tts.find("script").text)
+        self.assertIn('word = "toggle"', tts.find("script").text)
+        pattern = re.compile(tts.find("regex").text)
+        self.assertEqual(pattern.match("tts").group(1), None)
+        self.assertEqual(pattern.match("TTS off").group(1), "off")
+        self.assertIsNone(pattern.match("ttsx"))
+        for word in ("on", "off", "toggle", "status"):
+            self.assertIn(f'word == "{word}"', code)
+        self.assertIn('setConfig("announceIncomingText", wanted)', code)
+        for words in ("mud speech toggle", "mud speech on", "tts on, tts off",
+                      "tts status", "Ctrl+Shift+F12"):
+            self.assertIn(words, help_block)
+
+    def test_history_add_routed_from_execute(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        self.assertIn("inferno.history.addCommand(command)", code)
+        self.assertIn("function h.addCommand", build.HISTORY.read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

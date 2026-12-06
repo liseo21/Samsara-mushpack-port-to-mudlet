@@ -1,0 +1,790 @@
+-- InfernoMOO soundpack for Mudlet: sound helper and settings.
+-- Gives Mudlet the sound functions the MUSHclient soundpack used
+-- (ppi.play, ppi.stop, ppi.slideVol) plus a few MUSHclient basics.
+
+inferno = inferno or {}
+inferno.version = "@VERSION@"
+inferno.settingsFile = getMudletHomeDir() .. "/inferno_settings.lua"
+inferno.settings = inferno.settings or { soundFolder = "" }
+
+-- Volumes, named as in the MUSHclient soundpack.
+Gv = Gv or 80 -- general
+Mv = Mv or 30 -- music
+Av = Av or 30 -- ambience
+
+------------------------------------------------------------------
+-- Messages
+------------------------------------------------------------------
+function inferno.say(text)
+  echo("[Inferno] " .. text .. "\n")
+  -- While substitutions are on, the soundpack does the reading, so its
+  -- own messages are read here too.
+  if inferno.reader then
+    inferno.reader.sayMessage(text)
+  end
+end
+
+------------------------------------------------------------------
+-- Settings
+------------------------------------------------------------------
+function inferno.saveSettings()
+  table.save(inferno.settingsFile, inferno.settings)
+end
+
+function inferno.loadSettings()
+  if io.exists(inferno.settingsFile) then
+    local loaded = {}
+    table.load(inferno.settingsFile, loaded)
+    for k, v in pairs(loaded) do
+      inferno.settings[k] = v
+    end
+  end
+  inferno.updatePath()
+end
+
+-- Tidy a folder path: forward slashes, no quotes, ends with "/".
+function inferno.cleanFolder(folder)
+  folder = folder:gsub('^%s*"?', ""):gsub('"?%s*$', "")
+  folder = folder:gsub("\\", "/")
+  if folder ~= "" and folder:sub(-1) ~= "/" then
+    folder = folder .. "/"
+  end
+  return folder
+end
+
+function inferno.folderExists(folder)
+  local trimmed = folder:gsub("/$", "")
+  return lfs.attributes(trimmed, "mode") == "directory"
+end
+
+-- The package with sounds inside unpacks them here (Mudlet puts a
+-- package's files in a folder named after it, in the profile).
+inferno.packageSounds = getMudletHomeDir():gsub("\\", "/") .. "/InfernoMOO/sounds/"
+
+function inferno.hasPackageSounds()
+  return inferno.folderExists(inferno.packageSounds)
+end
+
+-- The soundpack builds sound names as path .. "general/beep.ogg". A sound
+-- folder you set comes first; with none, the package's own sounds.
+function inferno.updatePath()
+  if inferno.settings.soundFolder ~= "" then
+    path = inferno.settings.soundFolder
+  elseif inferno.hasPackageSounds() then
+    path = inferno.packageSounds
+  else
+    path = ""
+  end
+end
+
+-- "mud sounds package": forget the set folder and use the package's sounds.
+function inferno.usePackageSounds()
+  if not inferno.hasPackageSounds() then
+    inferno.say("This package has no sounds inside. Install InfernoMOO-with-sounds.mpackage, or type: mud sounds <folder>")
+    return
+  end
+  inferno.settings.soundFolder = ""
+  inferno.saveSettings()
+  inferno.updatePath()
+  inferno.say("Using the sounds that came with the package.")
+end
+
+function inferno.setSoundFolder(folder)
+  folder = inferno.cleanFolder(folder)
+  if not inferno.folderExists(folder) then
+    inferno.say("Folder not found: " .. folder)
+    return
+  end
+  inferno.settings.soundFolder = folder
+  inferno.saveSettings()
+  inferno.updatePath()
+  inferno.say("Sound folder set to " .. folder)
+end
+
+function inferno.showSoundFolder()
+  local folder = inferno.settings.soundFolder
+  if folder == "" and inferno.hasPackageSounds() then
+    inferno.say("Using the sounds that came with the package.")
+  elseif folder == "" then
+    inferno.say("No sound folder set. Type: mud sounds <folder>")
+  elseif inferno.folderExists(folder) then
+    inferno.say("Sound folder: " .. folder)
+  else
+    inferno.say("Sound folder is set to " .. folder .. " but it can't be found.")
+  end
+end
+
+------------------------------------------------------------------
+-- Sound player (replaces MUSHclient's LuaAudio / ppi)
+------------------------------------------------------------------
+ppi = ppi or {}
+inferno.nextSoundId = inferno.nextSoundId or 0
+-- Looping sounds still playing (area music and ambience), by id.
+inferno.loops = inferno.loops or {}
+
+function inferno.clampVolume(vol)
+  return math.max(0, math.min(100, tonumber(vol) or Gv))
+end
+
+function inferno.startSound(id, file, looping, vol, fadein)
+  playSoundFile({
+    name = file,
+    volume = vol,
+    loops = looping and -1 or 1,
+    key = "inferno" .. id,
+    tag = looping and "inferno-loop" or "inferno",
+    fadein = fadein,
+  })
+end
+
+-- Play a sound file. loop: 1 to loop forever, 0 to play once.
+-- pan is ignored (Mudlet can't pan). vol: 0 to 100.
+-- Returns an id for ppi.stop, or 0 if the file is missing.
+function ppi.play(file, loop, pan, vol)
+  if not file then
+    return 0
+  end
+  if not io.exists(file) then
+    file = inferno.standIn(file)
+    if not file then
+      return 0
+    end
+  end
+  inferno.nextSoundId = inferno.nextSoundId + 1
+  local id = inferno.nextSoundId
+  local looping = (loop == 1)
+  vol = inferno.clampVolume(vol)
+  inferno.startSound(id, file, looping, vol)
+  if looping then
+    inferno.loops[id] = { file = file, vol = vol }
+  end
+  return id
+end
+
+------------------------------------------------------------------
+-- Missing sounds
+-- 29 sounds the soundpack names were never in it (nor in the original on
+-- GitHub). With stand-ins on ("mud sounds standins on", off at first), a
+-- close match from the folder plays instead of silence.
+------------------------------------------------------------------
+inferno.standins = {
+  ["steps.pipe.ogg"] = "steps/pipe.ogg",            -- a typo in the soundpack
+  ["items/beltloop.ogg"] = "inv/beltloop.ogg",
+  ["inv/belt.ogg"] = "inv/beltloop.ogg",
+  ["steps/hall/stairs.ogg"] = "steps/stairs.ogg",
+  ["steps/sludge.ogg"] = "player/sludge.ogg",
+  ["steps/struggle water.ogg"] = "steps/struggle.ogg",
+  ["inv/cig_smoke.ogg"] = "inv/smoke.ogg",
+  ["inv/cig_light.ogg"] = "inv/light_on.ogg",
+  ["inv/cig_out.ogg"] = "inv/light_off.ogg",
+  ["inv/switch.ogg"] = "inv/button.ogg",
+  ["inv/put.ogg"] = "inv/stow.ogg",
+  ["computer/button.ogg"] = "computer/1.ogg",
+  ["combat/swings/chlunge.ogg"] = "combat/swings/lunge.ogg",
+  ["combat/swings/snap.ogg"] = "combat/snap.ogg",
+  ["craft/dig/debris.ogg"] = "craft/dig/1.ogg",
+}
+
+-- The sound to play instead of a missing one, or nil.
+function inferno.standIn(file)
+  if not inferno.settings.standins or not path or path == "" then
+    return nil
+  end
+  if file:sub(1, #path) ~= path then
+    return nil
+  end
+  local instead = inferno.standins[file:sub(#path + 1)]
+  if instead and io.exists(path .. instead) then
+    return path .. instead
+  end
+  return nil
+end
+
+-- The soundpack's sounds that aren't in the sound folder.
+function inferno.missingSounds()
+  local missing = {}
+  for _, name in ipairs(inferno.soundNames or {}) do
+    if not io.exists(path .. name) then
+      missing[#missing + 1] = name
+    end
+  end
+  return missing
+end
+
+function inferno.missingCommand()
+  if path == "" then
+    inferno.say("No sound folder set. Type: mud sounds <folder>")
+    return
+  end
+  local missing = inferno.missingSounds()
+  if #missing == 0 then
+    inferno.say("No sounds are missing.")
+    return
+  end
+  local lines, covered = {}, 0
+  for _, name in ipairs(missing) do
+    local instead = inferno.standins[name]
+    if instead then
+      covered = covered + 1
+      lines[#lines + 1] = name .. " (stand-in: " .. instead .. ")"
+    else
+      lines[#lines + 1] = name
+    end
+  end
+  echo(table.concat(lines, "\n") .. "\n")
+  inferno.say(#missing .. " sounds are missing; " .. covered .. " have stand-ins, which are "
+    .. (inferno.settings.standins and "on" or "off") .. ". Use Ctrl+1 and up to read the list.")
+end
+
+function inferno.standinsCommand(word)
+  if word == "" then
+    inferno.say("Stand-ins for missing sounds are " .. (inferno.settings.standins and "on" or "off") .. ".")
+    return
+  elseif word == "on" or word == "off" then
+    inferno.settings.standins = (word == "on")
+    inferno.saveSettings()
+    inferno.say(word == "on" and "Stand-ins on: close matches play for missing sounds."
+      or "Stand-ins off: missing sounds stay silent.")
+  else
+    inferno.say("Type: mud sounds standins on, or mud sounds standins off")
+  end
+end
+
+-- Stop one sound by id. ppi.stop(0) stops all looping sounds; the area
+-- triggers use it to end the old area's music and ambience. One-off
+-- sounds, like footsteps, are left to finish.
+function ppi.stop(id)
+  if id == 0 then
+    stopSounds({ tag = "inferno-loop" })
+    inferno.loops = {}
+  elseif id and id > 0 then
+    stopSounds({ key = "inferno" .. id })
+    inferno.loops[id] = nil
+  end
+end
+
+-- Change a looping sound's volume. Mudlet can't change the volume of a
+-- sound while it plays, so the loop starts again at the new volume,
+-- fading in over the given time (milliseconds).
+function ppi.slideVol(vol, id, time)
+  local loop = inferno.loops[id]
+  if not loop then
+    return
+  end
+  loop.vol = inferno.clampVolume(vol)
+  stopSounds({ key = "inferno" .. id })
+  inferno.startSound(id, loop.file, true, loop.vol, tonumber(time))
+end
+
+------------------------------------------------------------------
+-- MUSHclient basics the soundpack uses
+------------------------------------------------------------------
+function Note(text)
+  echo(tostring(text) .. "\n")
+end
+
+-- MUSHclient variable names ignore case.
+function SetVariable(name, value)
+  inferno.settings.vars = inferno.settings.vars or {}
+  inferno.settings.vars[name:lower()] = tostring(value)
+  inferno.saveSettings()
+end
+
+function GetVariable(name)
+  return inferno.settings.vars and inferno.settings.vars[name:lower()] or nil
+end
+
+function Send(text)
+  send(text)
+end
+
+-- Run a command as if typed, so aliases see it. history_add goes
+-- straight to the channel history (mudlet/history.lua).
+function Execute(command)
+  if command:lower():match("^history_add ") then
+    inferno.history.addCommand(command)
+    return
+  end
+  expandAlias(command)
+end
+
+-- Run MUSHclient script text that uses wildcards as bare code (like
+-- area=%1): paste the wildcards in, then run it, as MUSHclient did.
+function inferno.run(code)
+  code = code:gsub("%%(%d)", function(n)
+    return matches[tonumber(n) + 1] or ""
+  end)
+  local f, err = loadstring(code)
+  if not f then
+    inferno.say("Script error: " .. err)
+    return
+  end
+  f()
+end
+
+------------------------------------------------------------------
+-- Trigger order
+-- MUSHclient stops at the first trigger that matches a line, unless
+-- that trigger says "keep evaluating". Mudlet runs every match, so each
+-- converted trigger asks inferno.claim() first.
+------------------------------------------------------------------
+inferno.lineClaimed = false
+
+function inferno.newLine()
+  inferno.lineClaimed = false
+  if inferno.reader then
+    inferno.reader.noteLine(line)
+  end
+end
+
+-- Returns true if this trigger should run. keep: the trigger lets later
+-- triggers run too.
+function inferno.claim(keep)
+  if inferno.lineClaimed then
+    return false
+  end
+  if not keep then
+    inferno.lineClaimed = true
+  end
+  return true
+end
+
+------------------------------------------------------------------
+-- Commands
+------------------------------------------------------------------
+inferno.helpText = [[
+InfernoMOO soundpack help. Commands start with mud (the older inferno works too).
+For one part only, type mud help and a topic,
+sounds, history, lines, review, speech, log, keys, aliases or settings.
+
+Sounds and volume:
+  mud help            this list
+  mud help TOPIC      one part of this list (sounds, history, lines, review,
+                          speech, log, keys, aliases, settings)
+  mud sounds          say where the sound folder is
+  mud sounds FOLDER   set the sound folder
+  mud sounds package  use the sounds that came with the package (if it has them)
+  mud sounds missing  list the soundpack's sounds that aren't in the folder
+  mud sounds standins on, mud sounds standins off   play close matches for
+                          missing sounds, or stay silent (off at first)
+  mud test            play a test beep
+  mud volume          say the three volumes
+  mud volume KIND N   set general, music or ambience volume to N (0 to 100)
+  mud volume up       turn the chosen volume up by 5 (F6)
+  mud volume down     turn the chosen volume down by 5 (F5)
+  mud volume next     choose general, music or ambience volume (F7)
+
+History (channel history):
+  mud history next    next (newer) message in this channel (Alt+Down)
+  mud history prev    previous (older) message (Alt+Up)
+  mud history next10  10 messages newer (Alt+Page Down)
+  mud history prev10  10 messages older (Alt+Page Up)
+  mud history last    newest message (Alt+End)
+  mud history first   oldest message (Alt+Home)
+  mud history repeat  say the current message again (Alt+Space)
+  mud history nextchannel   next channel (Alt+Right)
+  mud history prevchannel   previous channel (Alt+Left)
+  mud history N       read the Nth newest message, 1 to 10 (Alt+1 to Alt+0;
+                          press twice quickly to copy, three times to paste)
+  mud history copy    copy the current message (Alt+Shift+Space)
+  mud history open    open this channel in a text editor (Alt+Shift+Enter)
+  mud history moveright     move this channel right in the list (Alt+Shift+Right)
+  mud history moveleft      move this channel left (Alt+Shift+Left)
+  mud history delete  delete this channel's history (Alt+Shift+Delete)
+  mud history timestamps    spoken times on or off (Alt+Shift+T, or type timestamp)
+
+Lines (recent lines of output):
+  mud lines N         read the Nth newest line of output, 1 to 10 (Ctrl+1 to
+                          Ctrl+0; press twice quickly to copy, three times to paste)
+
+Review (moving through the output without leaving the input line):
+  mud review prev     previous line (Ctrl+Shift+U)
+  mud review current  say the current line again (Ctrl+Shift+I)
+  mud review next     next line (Ctrl+Shift+O)
+  mud review top      oldest line (Ctrl+Shift+Y)
+  mud review bottom   newest line (Ctrl+Shift+N)
+  mud review where    say which line you're on (Ctrl+Shift+H)
+  mud review select   start a selection, then again to copy it (Ctrl+Shift+Space)
+  mud review selectspace    the same, copied without line breaks
+                          (Ctrl+Shift+Alt+Space)
+  mud review snapshot open all the output in a text editor (Ctrl+Shift+Alt+S)
+
+Speech:
+  tts                    game text speech on or off (Ctrl+Shift+F12)
+  tts on, tts off         turn game text speech on or off
+  tts status              say whether game text is read out
+  mud speech          say whether game text is read out (or tts status)
+  mud speech toggle   game text speech on or off (Ctrl+Shift+F12, or tts)
+  mud speech on, mud speech off   turn game text speech on or off
+                          (or tts on, tts off)
+  mud subst               say whether substitutions are on, and how many
+  mud subst on, mud subst off   the soundpack reads game text with your
+                          substitutions, or Mudlet reads it (off at first)
+  mud subst add LINE==WORDS     say WORDS instead of LINE; WORDS !skip silences it
+  mud subst remove LINE   remove a substitution
+  mud subst list          read all substitutions
+  mud subst clear         remove all substitutions
+  mud interrupt           say whether speech stops when you press Enter
+  mud interrupt on, mud interrupt off   stop speech when you press Enter, or
+                          not (off at first; Ctrl+Alt+Enter turns it on or off)
+
+Keys:
+  F5, F6, F7              volume down, up, choose which
+  Shift+Enter             power (sends power to the game)
+  Ctrl+Shift+Enter        feint (sends feint to the game)
+  Ctrl+Shift+F12          game text speech on or off
+  Ctrl+Shift+L            logging on or off
+  Ctrl+Alt+Enter          stop speech when you press Enter, on or off
+  Alt+arrows, Alt+Home, Alt+End, Alt+Page Up, Alt+Page Down, Alt+Space,
+  Alt+1 to Alt+0, Alt+Shift keys   channel history (see mud help history)
+  Ctrl+1 to Ctrl+0        read recent lines of output (see mud help lines)
+  Ctrl+Shift+U I O Y N H, Ctrl+Shift+Space, Ctrl+Shift+Alt+Space,
+  Ctrl+Shift+Alt+S        review the output (see mud help review)
+  Numpad (Num Lock on)    8 2 4 6 north south west east, 7 9 1 3 nw ne sw se,
+                          - up, + down, 0 look, 5 WHO, / inventory, * score, . hide
+  Mudlet's own keys       Ctrl+Tab between input line and output (if set in
+                          Preferences), Alt+O Package Manager, Alt+P Preferences
+
+Aliases (soundpack aliases):
+  autotrack               autotracking on or off
+  ss                      stop music and ambience
+  craft on, craft off     show or hide crafting progress lines
+  sew, jew, guns, cook, chem THING   prep THING on that skill
+  elec THING, aero THING  prep THING on electron, on console
+  sel THING               select THING
+  fish PLACE              cast pole to PLACE
+  area N                  set the area number (for testing)
+  pr CODE                 print the value of Lua CODE (for testing)
+
+Settings (all kept between sessions):
+  Sound folder            mud sounds FOLDER, or mud sounds package
+  Stand-in sounds         mud sounds standins on, mud sounds standins off
+                          (off at first)
+  Volumes                 mud volume, or F5, F6, F7
+  Spoken times in history mud history timestamps, or Alt+Shift+T
+  Game text speech        tts, or Ctrl+Shift+F12 (Mudlet's own "Announce
+                          incoming text in screen reader" setting)
+  Start logging by itself mud log auto on, mud log auto off (off at first)
+  Substitutions           mud subst on, mud subst off (off at first), and the
+                          substitutions you add
+  Stop speech on Enter    mud interrupt on, mud interrupt off, or Ctrl+Alt+Enter
+                          (off at first)
+
+Log (saving game output to a text file):
+  mud log                 logging on or off (Ctrl+Shift+L)
+  mud log on, mud log off turn logging on or off
+  mud log auto on         start logging whenever Mudlet opens this profile
+  mud log auto off        don't start logging by itself (the first setting)
+  mud log auto            say whether logging starts by itself
+                          Logs go in the profile's log folder, one text file
+                          each time, named by date and time.]]
+
+-- "mud help TOPIC": the part of the help whose heading starts with
+-- TOPIC, or has it in brackets ("History (channel history):").
+function inferno.helpTopic(topic)
+  topic = topic:lower()
+  local inside, lines = false, {}
+  for line in (inferno.helpText .. "\n"):gmatch("(.-)\n") do
+    local heading = line:match("^(%S.*):$")
+    if heading then
+      heading = heading:lower()
+      inside = heading:sub(1, #topic) == topic
+          or heading:find("(" .. topic, 1, true) ~= nil
+          or heading:find(" " .. topic, 1, true) ~= nil
+    elseif line == "" then
+      inside = false
+    end
+    if inside then
+      lines[#lines + 1] = line
+    end
+  end
+  if #lines == 0 then
+    return nil
+  end
+  return table.concat(lines, "\n")
+end
+
+function inferno.command(args)
+  args = args or ""
+  local cmd, rest = args:match("^%s*(%S*)%s*(.-)%s*$")
+  cmd = (cmd or ""):lower()
+  if cmd == "" or (cmd == "help" and rest == "") then
+    echo(inferno.helpText .. "\n")
+  elseif cmd == "help" then
+    local part = inferno.helpTopic(rest)
+    if part then
+      echo(part .. "\n")
+    else
+      inferno.say("No help on " .. rest .. ". Topics: sounds, history, lines, review, speech, log, keys, aliases, settings.")
+    end
+  elseif cmd == "sounds" then
+    local lower = rest:lower()
+    if rest == "" then
+      inferno.showSoundFolder()
+    elseif lower == "package" then
+      inferno.usePackageSounds()
+    elseif lower == "missing" then
+      inferno.missingCommand()
+    elseif lower:match("^standins") then
+      inferno.standinsCommand(lower:match("^standins%s*(.-)%s*$"))
+    else
+      inferno.setSoundFolder(rest)
+    end
+  elseif cmd == "test" then
+    inferno.test()
+  elseif cmd == "volume" then
+    inferno.volumeCommand(rest)
+  elseif cmd == "history" then
+    inferno.history.command(rest)
+  elseif cmd == "speech" then
+    inferno.speechCommand(rest)
+  elseif cmd == "lines" then
+    inferno.lines.command(rest)
+  elseif cmd == "review" then
+    inferno.review.command(rest)
+  elseif cmd == "log" then
+    inferno.logCommand(rest)
+  elseif cmd == "interrupt" then
+    inferno.interruptCommand(rest)
+  elseif cmd == "subst" then
+    inferno.reader.command(rest)
+  else
+    inferno.say("Unknown command. Type: mud help")
+  end
+end
+
+------------------------------------------------------------------
+-- Speech of game text
+-- Mudlet reads incoming text itself ("Announce incoming text in screen
+-- reader"). This turns that on or off, as MushReader's tts command did.
+------------------------------------------------------------------
+-- While substitutions are on the soundpack does the reading, so speech on
+-- and off is the soundpack's own; otherwise it's Mudlet's setting.
+function inferno.speechOn()
+  if inferno.reader and inferno.reader.on() then
+    return inferno.reader.speaking()
+  end
+  if not getConfig then
+    return nil
+  end
+  return getConfig("announceIncomingText") and true or false
+end
+
+-- Announced, not echoed, so it's heard even with speech just turned off.
+function inferno.speechSay(text)
+  if announce then
+    announce(text)
+  else
+    inferno.say(text)
+  end
+end
+
+function inferno.speechCommand(rest)
+  local current = inferno.speechOn()
+  local reading = inferno.reader and inferno.reader.on()
+  if current == nil or not (setConfig or reading) then
+    inferno.say("This Mudlet can't turn game text speech on or off. Use Preferences instead.")
+    return
+  end
+  local word = (rest or ""):lower()
+  local wanted
+  if word == "" or word == "status" then
+    inferno.speechSay("Speech is " .. (current and "on" or "off") .. ".")
+    return
+  elseif word == "on" then
+    wanted = true
+  elseif word == "off" then
+    wanted = false
+  elseif word == "toggle" then
+    wanted = not current
+  else
+    inferno.say("Type: tts, or tts on, tts off, tts status")
+    return
+  end
+  if reading then
+    inferno.reader.setSpeaking(wanted)
+  else
+    setConfig("announceIncomingText", wanted)
+  end
+  inferno.speechSay(wanted and "Speech enabled." or "Speech disabled.")
+end
+
+------------------------------------------------------------------
+-- Logging: Mudlet's own log of game output, to a text file in the
+-- profile's log folder. "mud log auto on" starts it whenever the
+-- soundpack loads (off unless you turn it on).
+------------------------------------------------------------------
+-- Mudlet's startLogging codes: 1 started, 0 stopped, -1 already on,
+-- -2 already off.
+function inferno.setLogging(on)
+  if not startLogging then
+    inferno.speechSay("This Mudlet can't log from a script. Use the log button instead.")
+    return nil
+  end
+  local ok, message, code = startLogging(on)
+  return code, message
+end
+
+function inferno.logCommand(rest)
+  local word = (rest or ""):lower()
+  if word == "auto on" or word == "auto off" then
+    inferno.settings.autoLog = (word == "auto on")
+    inferno.saveSettings()
+    inferno.speechSay(inferno.settings.autoLog
+      and "Logging will start whenever Mudlet opens this profile."
+      or "Logging won't start by itself.")
+    return
+  elseif word == "auto" then
+    inferno.speechSay(inferno.settings.autoLog
+      and "Logging starts by itself." or "Logging doesn't start by itself.")
+    return
+  end
+  local code
+  if word == "" or word == "toggle" then
+    code = inferno.setLogging(true)
+    if code == -1 then
+      code = inferno.setLogging(false)
+    end
+  elseif word == "on" then
+    code = inferno.setLogging(true)
+  elseif word == "off" then
+    code = inferno.setLogging(false)
+  else
+    inferno.say("Type: mud log, mud log on, mud log off, mud log auto on, mud log auto off")
+    return
+  end
+  if code == 1 then
+    inferno.speechSay("Logging on.")
+  elseif code == 0 then
+    inferno.speechSay("Logging off.")
+  elseif code == -1 then
+    inferno.speechSay("Logging is already on.")
+  elseif code == -2 then
+    inferno.speechSay("Logging is already off.")
+  end
+end
+
+------------------------------------------------------------------
+-- Stop speech on Enter: MUSHclient's "interrupt on enter". Off unless
+-- turned on. Sending a command makes NVDA stop the text it was reading.
+------------------------------------------------------------------
+-- A blank "most recent" announcement: NVDA drops what it was saying to
+-- read it, and there's nothing to read.
+function inferno.stopSpeech()
+  if announce then
+    announce(" ", "importantmostrecent")
+  end
+end
+
+function inferno.onSend()
+  if inferno.settings.interrupt then
+    inferno.stopSpeech()
+  end
+end
+
+if inferno.sendHandler then
+  killAnonymousEventHandler(inferno.sendHandler)
+end
+inferno.sendHandler = registerAnonymousEventHandler("sysDataSendRequest", "inferno.onSend")
+
+function inferno.interruptCommand(rest)
+  local word = (rest or ""):lower()
+  if word == "" then
+    inferno.speechSay(inferno.settings.interrupt
+      and "Speech stops when you press Enter."
+      or "Speech carries on when you press Enter.")
+    return
+  elseif word == "on" then
+    inferno.settings.interrupt = true
+  elseif word == "off" then
+    inferno.settings.interrupt = false
+  elseif word == "toggle" then
+    inferno.settings.interrupt = not inferno.settings.interrupt
+  else
+    inferno.say("Type: mud interrupt, mud interrupt on, mud interrupt off")
+    return
+  end
+  inferno.saveSettings()
+  inferno.speechSay(inferno.settings.interrupt
+    and "Interrupt on enter on." or "Interrupt on enter off.")
+end
+
+function inferno.sayVolumes()
+  inferno.say("General " .. Gv .. ", music " .. Mv .. ", ambience " .. Av .. ".")
+end
+
+-- Kinds can be shortened: g, m, a.
+inferno.volumeKinds = {
+  general = "general", g = "general",
+  music = "music", m = "music",
+  ambience = "ambience", a = "ambience", amb = "ambience",
+}
+
+function inferno.setVolume(kind, level)
+  level = inferno.clampVolume(level)
+  if kind == "general" then
+    Gv = level
+  elseif kind == "music" then
+    Mv = level
+    ppi.slideVol(Mv, music_id, 300)
+  else
+    Av = level
+    ppi.slideVol(Av, amb_id, 300)
+  end
+  if save_vols then
+    save_vols()
+  end
+end
+
+function inferno.volumeCommand(rest)
+  if rest == "" then
+    inferno.sayVolumes()
+    return
+  end
+  -- up, down and next use the soundpack's own functions, as the
+  -- MUSHclient F5, F6 and F7 keys did.
+  local step = rest:lower()
+  if step == "up" then
+    adjust_vol(5)
+    return
+  elseif step == "down" then
+    adjust_vol(-5)
+    return
+  elseif step == "next" then
+    cycle_volume_options()
+    return
+  end
+  local word, number = rest:lower():match("^(%a+)%s+(%d+)$")
+  local kind = word and inferno.volumeKinds[word]
+  if not kind then
+    inferno.say("Type: mud volume up, down or next, or general, music or ambience then a number from 0 to 100")
+    return
+  end
+  inferno.setVolume(kind, tonumber(number))
+  inferno.sayVolumes()
+end
+
+function inferno.test()
+  if path == "" then
+    inferno.say("No sound folder set. Type: mud sounds <folder>")
+    return
+  end
+  local file = path .. "general/beep.ogg"
+  if ppi.play(file, 0, 0, Gv) == 0 then
+    inferno.say("Can't find " .. file)
+  else
+    inferno.say("Playing test beep.")
+  end
+end
+
+------------------------------------------------------------------
+-- Start up
+------------------------------------------------------------------
+inferno.loadSettings()
+inferno.say("InfernoMOO soundpack " .. inferno.version .. " loaded. Type: mud help")
+if inferno.settings.autoLog and startLogging then
+  startLogging(true)
+end
+if path == "" then
+  inferno.say("Set your sound folder first. Type: mud sounds <folder>")
+end
