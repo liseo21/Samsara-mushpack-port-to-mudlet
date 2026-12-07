@@ -105,6 +105,24 @@ and on again, as MUSHclient's MushReader did. `tts on`, `tts off` and
 `tts status` work too, without typing the soundpack's name. Soundpack messages and
 channel history are still spoken while game text is off.
 
+### Speech while you're in another window
+Off at first. Mudlet only reads game text while it's the window in front.
+With background speech on, the soundpack also reads it through NVDA while
+you're in another window, as MUSHclient's MushReader did. It never reads
+while Mudlet is in front, so nothing is read twice. If NVDA isn't running,
+a Windows voice reads instead.
+
+| Command | What it does |
+|---|---|
+| `mud background channels` | Read channel messages, pages and mail while Mudlet isn't in front |
+| `mud background all` | Read all game text while Mudlet isn't in front |
+| `mud background off` | Only read while Mudlet is in front (the first setting) |
+| `mud background` | Say which |
+
+It uses a small helper that comes with the package (`helper\speak.ps1`
+and NVDA's `nvdaControllerClient32.dll`), which Mudlet starts with no
+window and which ends when Mudlet closes.
+
 ### Substitutions
 Off at first, from MUSHclient's MushReader. Change what NVDA says for a
 line you see often, or silence it. While substitutions are on, the
@@ -213,6 +231,7 @@ All kept between sessions:
 | Start logging by itself | `mud log auto on`, `mud log auto off` (off at first) |
 | Substitutions | `mud subst on`, `mud subst off` (off at first), and those you add |
 | Stop speech when you press Enter | `mud interrupt on`, `mud interrupt off`, or Ctrl+Alt+Enter (off at first) |
+| Speech while you're in another window | `mud background channels`, `mud background all`, `mud background off` (off at first) |
 | Clear the input line after each command | `mud clear on`, `mud clear off`; `mud clear` says which (Mudlet's own setting; off keeps your command, selected) |
 | Show your sent commands in the output | `mud echo on`, `mud echo off`; `mud echo` says which (Mudlet's own setting) |
 | Blank lines from the game | `mud blanks hide`, `mud blanks show`; `mud blanks` says which (Mudlet's own setting) |
@@ -230,6 +249,10 @@ All kept between sessions:
   commands, help).
 - `mudlet/history.lua`: channel history.
 - `mudlet/reader.lua`: substitutions (the soundpack's own reader).
+- `mudlet/background.lua`: speech while you're in another window.
+- `mudlet/helper/`: its helper (`speak.ps1`, run by 32-bit PowerShell) and
+  NVDA's 32-bit `nvdaControllerClient32.dll`, from the MUSHclient Samsara
+  folder. Both go in every package's `helper` folder.
 - `tools/make_shortcut.ps1`: makes the desktop shortcut for a profile.
 - `mudlet/lines.lua`: recent lines (Ctrl+1 to Ctrl+0) and the review cursor.
 - `converter/build.py`: builds the package (`--with-sounds` for the one

@@ -18,7 +18,7 @@ from xml.etree import ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import convert  # noqa: E402
 
-VERSION = "0.18"
+VERSION = "0.19"
 PACKAGE = "InfernoMOO"
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -26,6 +26,10 @@ HELPERS = ROOT / "mudlet" / "helpers.lua"
 HISTORY = ROOT / "mudlet" / "history.lua"
 LINES = ROOT / "mudlet" / "lines.lua"
 READER = ROOT / "mudlet" / "reader.lua"
+BACKGROUND = ROOT / "mudlet" / "background.lua"
+# The background speech helper and NVDA's 32-bit controller file, put in
+# the package's helper folder (Mudlet unpacks it into the profile).
+HELPER = ROOT / "mudlet" / "helper"
 # The original MUSHclient files, copied from the MUSHclient soundpack.
 MUSHCLIENT = ROOT / "mushclient"
 SOURCE_PLUGIN = MUSHCLIENT / "inferno_moo.xml"
@@ -280,6 +284,7 @@ def make_package_xml():
     script_el(sgroup, "helpers", helpers)
     script_el(sgroup, "sound list", sound_list_lua())
     script_el(sgroup, "substitutions", READER.read_text(encoding="utf-8"))
+    script_el(sgroup, "background speech", BACKGROUND.read_text(encoding="utf-8"))
     script_el(sgroup, "channel history", HISTORY.read_text(encoding="utf-8"))
     script_el(sgroup, "recent lines", LINES.read_text(encoding="utf-8"))
     script_el(sgroup, "soundpack", main_script)
@@ -325,6 +330,8 @@ def build(out_dir=BUILD, sounds=None):
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("config.lua", config)
         z.writestr(f"{PACKAGE}.xml", make_package_xml())
+        for f in sorted(HELPER.iterdir()):
+            z.write(f, "helper/" + f.name)
         if sounds:
             # Sounds are already squeezed; storing them is faster.
             for f, inside in sound_files(sounds):

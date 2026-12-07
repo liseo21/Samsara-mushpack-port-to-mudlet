@@ -30,13 +30,16 @@ class BuildTests(unittest.TestCase):
         raise AssertionError(f"no script {name}")
 
     def test_package_files(self):
-        self.assertEqual(sorted(self.names), ["InfernoMOO.xml", "config.lua"])
+        self.assertEqual(sorted(self.names), ["InfernoMOO.xml", "config.lua",
+                                              "helper/nvdaControllerClient32.dll",
+                                              "helper/speak.ps1"])
         self.assertIn('mpackage = "InfernoMOO"', self.config)
 
     def test_helpers_script_included_with_version(self):
         scripts = self.root.findall(".//ScriptPackage//Script")
         self.assertEqual([s.find("name").text for s in scripts],
-                         ["helpers", "sound list", "substitutions", "channel history",
+                         ["helpers", "sound list", "substitutions", "background speech",
+                          "channel history",
                           "recent lines", "soundpack"])
         code = scripts[0].find("script").text
         self.assertIn("function ppi.play", code)
@@ -187,7 +190,8 @@ class BuildTests(unittest.TestCase):
         commands = {line.split()[1] for line in help_block.splitlines()
                     if line.strip().startswith("mud ")}
         self.assertEqual(commands, {"help", "sounds", "test", "volume", "history", "speech",
-                                    "lines", "review", "log", "interrupt", "subst"})
+                                    "lines", "review", "log", "interrupt", "subst",
+                                    "background"})
         for cmd in commands:
             self.assertIn(f'cmd == "{cmd}"', code)
 
@@ -421,6 +425,46 @@ class BuildTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("soundfile")
                          and (build.SOUNDS / "general" / "beep.ogg").exists(),
                          "needs soundfile and the project's sounds")
+    def test_background_speech_wired(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        bg = build.BACKGROUND.read_text(encoding="utf-8")
+        reader = build.READER.read_text(encoding="utf-8")
+        history = build.HISTORY.read_text(encoding="utf-8")
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        # The command, and every word it takes, in help.
+        self.assertIn("inferno.background.command(rest)", code)
+        for word in ("off", "channels", "all"):
+            self.assertIn(f"mud background {word}", help_block)
+            self.assertIn(word, bg.split("b.modes = {", 1)[1].split("}", 1)[0])
+        settings = "\n".join(self.help_topic(help_block, "settings"))
+        self.assertIn("mud background", settings)
+        self.assertIn("mud background", "\n".join(self.help_topic(help_block, "speech")))
+        # Off unless turned on.
+        self.assertIn('return "off"', bg.split("function b.mode()", 1)[1].split("\nend", 1)[0])
+        # Lines, hidden lines and channel messages reach it.
+        self.assertIn("inferno.background.noteLine(line)", code)
+        self.assertIn("inferno.background.lineHidden()", reader)
+        self.assertIn("inferno.background.channelMessage(category, message)", history)
+        self.assertIn('category == "all"', bg)
+        # The helper it starts comes with the package.
+        self.assertIn('"/InfernoMOO/helper/speak.ps1"', bg)
+        self.assertIn("SysWOW64", bg)
+        self.assertTrue((build.HELPER / "speak.ps1").exists())
+        self.assertTrue((build.HELPER / "nvdaControllerClient32.dll").exists())
+        helper = (build.HELPER / "speak.ps1").read_text(encoding="utf-8")
+        self.assertIn("nvdaControllerClient32.dll", helper)
+        self.assertIn("FrontProcess() -eq $mudlet", helper)
+
+    @unittest.skipUnless(sys.platform == "win32", "needs Windows PowerShell")
+    def test_helper_script_parses(self):
+        import subprocess
+        script = str(build.HELPER / "speak.ps1")
+        check = ("$e = $null; [void][System.Management.Automation.Language.Parser]::"
+                 f"ParseFile('{script}', [ref]$null, [ref]$e); $e.Count")
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", check],
+                             capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.stdout.strip(), "0", out.stdout + out.stderr)
+
     def test_volume_zero_is_silent(self):
         code = build.HELPERS.read_text(encoding="utf-8")
         start = code.split("function inferno.startSound(", 1)[1].split("\nend", 1)[0]
@@ -453,6 +497,8 @@ class BuildTests(unittest.TestCase):
                 # other sounds kept as they are.
                 self.assertEqual(sorted(z.namelist()),
                                  ["InfernoMOO.xml", "config.lua",
+                                  "helper/nvdaControllerClient32.dll",
+                                  "helper/speak.ps1",
                                   "sounds/general/beep.mp3",
                                   "sounds/general/chime.wav"])
                 self.assertIn('mpackage = "InfernoMOO"',

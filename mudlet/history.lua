@@ -65,6 +65,9 @@ function h.add(category, message)
       h.indices[category] = h.indices[category] - 1
     end
   end
+  if inferno.background and inferno.background.channelMessage then
+    inferno.background.channelMessage(category, message)
+  end
 end
 
 -- "history_add CATEGORY=MESSAGE", as the soundpack's triggers write it.

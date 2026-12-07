@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.19: Speech while you're in another window (confirmed with NVDA, 2026-12-08)
+- New setting, off at first: `mud background channels` reads channel
+  messages, pages and mail through NVDA while Mudlet isn't the window in
+  front; `mud background all` reads all game text; `mud background off`
+  goes back to reading only while Mudlet is in front. `mud background`
+  says which.
+- It never reads while Mudlet is in front, so nothing is read twice. Lines
+  the soundpack hides aren't read. Channel messages say their channel.
+- How: Mudlet can't tell when it isn't in front, so a small helper that
+  comes with the package (`helper\speak.ps1`) runs beside it with no
+  window. It speaks through NVDA with NVDA's 32-bit controller file (the
+  one from the MUSHclient Samsara folder, so nothing was downloaded), or a
+  Windows voice if NVDA isn't running. It ends when Mudlet closes.
+
+### NVDA checklist
+1. Run `py converter/build.py --with-sounds`. Remove InfernoMOO and
+   install `build\InfernoMOO-with-sounds.mpackage`. NVDA reads "InfernoMOO
+   soundpack 0.19 loaded".
+2. Type `mud background`. NVDA says background speech is off.
+3. Type `mud background channels`. NVDA says it reads channels, pages and
+   mail while Mudlet isn't in front.
+4. Alt+Tab to another window (this one, for example). When someone talks
+   on a channel, or you page yourself, NVDA reads it, with the channel.
+5. Come back to Mudlet. The next channel message is read once, not twice.
+6. Type `mud background all`, go to another window: room text and other
+   game lines are read too.
+7. Type `mud background off`, go to another window: silence again.
+8. Close Mudlet and open it again with `mud background channels` set:
+   it still works (the helper starts by itself).
+
 ## v0.18: Sounds play in Mudlet on Windows (confirmed with NVDA, 2026-12-08)
 - No soundpack sound had ever played in Mudlet: Mudlet on Windows uses
   Windows' own player, which plays .wav and .mp3 but not .ogg, and all the

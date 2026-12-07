@@ -51,6 +51,9 @@ function deleteLine(...)
   if r.current then
     r.current.hidden = true
   end
+  if inferno.background and inferno.background.lineHidden then
+    inferno.background.lineHidden()
+  end
   return inferno.mudletDeleteLine(...)
 end
 

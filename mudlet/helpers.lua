@@ -367,6 +367,9 @@ function inferno.newLine()
   if inferno.reader then
     inferno.reader.noteLine(line)
   end
+  if inferno.background then
+    inferno.background.noteLine(line)
+  end
 end
 
 -- Returns true if this trigger should run. keep: the trigger lets later
@@ -449,6 +452,11 @@ Speech:
   mud speech toggle   game text speech on or off (Ctrl+Shift+F12, or tts)
   mud speech on, mud speech off   turn game text speech on or off
                           (or tts on, tts off)
+  mud background channels read channels, pages and mail through NVDA while
+                          Mudlet isn't the window in front
+  mud background all      read all game text while Mudlet isn't in front
+  mud background off      only read while Mudlet is in front (the first setting)
+  mud background          say which
   mud subst               say whether substitutions are on, and how many
   mud subst on, mud subst off   the soundpack reads game text with your
                           substitutions, or Mudlet reads it (off at first)
@@ -501,6 +509,8 @@ Settings (all kept between sessions):
                           substitutions you add
   Stop speech on Enter    mud interrupt on, mud interrupt off, or Ctrl+Alt+Enter
                           (off at first)
+  Background speech       mud background channels, mud background all,
+                          mud background off (off at first)
   Clear the input line    mud clear on, mud clear off (Mudlet's own setting;
                           off keeps your command, selected; mud clear says which)
   Show sent commands      mud echo on, mud echo off
@@ -586,6 +596,8 @@ function inferno.command(args)
     inferno.interruptCommand(rest)
   elseif cmd == "subst" then
     inferno.reader.command(rest)
+  elseif cmd == "background" then
+    inferno.background.command(rest)
   elseif cmd == "clear" or cmd == "echo" or cmd == "blanks" then
     inferno.optionCommand(cmd, rest)
   else

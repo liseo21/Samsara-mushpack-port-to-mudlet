@@ -245,7 +245,13 @@ soundpack sound is .ogg (Mudlet's other player, FFmpeg, didn't help).
 - Checklist: install the new big package; `mud sounds package`; `mud test`
   beeps; walking and channels make sounds.
 
-### v0.19: Speech while you're in another window
+### v0.19: Speech while you're in another window (confirmed with NVDA, 2026-12-08)
+- Built: Mudlet 4.19 has no focus event, and its Lua can't load NVDA's
+  file, so a helper (`mudlet/helper/speak.ps1`, 32-bit PowerShell, started
+  by Mudlet's `spawn` with no window) checks the front window and speaks
+  through `nvdaControllerClient32.dll` (from the MUSHclient folder, no
+  download), or a Windows voice without NVDA. `mud background voice` wasn't
+  needed.
 NVDA probably only reads Mudlet's text while Mudlet is the window in
 front (Mudlet sends it as notifications, which NVDA ignores from other
 windows). MUSHclient's MushReader spoke everywhere. First test this: page
