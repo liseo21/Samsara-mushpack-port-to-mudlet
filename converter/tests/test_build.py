@@ -39,7 +39,7 @@ class BuildTests(unittest.TestCase):
         scripts = self.root.findall(".//ScriptPackage//Script")
         self.assertEqual([s.find("name").text for s in scripts],
                          ["helpers", "sound list", "substitutions", "background speech",
-                          "quiet lines", "channel history",
+                          "quiet lines", "updater", "channel history",
                           "recent lines", "soundpack"])
         code = scripts[0].find("script").text
         self.assertIn("function ppi.play", code)
@@ -191,7 +191,8 @@ class BuildTests(unittest.TestCase):
                     if line.strip().startswith("mud ")}
         self.assertEqual(commands, {"help", "sounds", "test", "volume", "history", "speech",
                                     "lines", "review", "log", "interrupt", "subst",
-                                    "background", "quiet", "music", "ambience"})
+                                    "background", "quiet", "music", "ambience",
+                                    "update"})
         for cmd in commands:
             self.assertIn(f'cmd == "{cmd}"', code)
 
@@ -403,10 +404,13 @@ class BuildTests(unittest.TestCase):
         code = build.HELPERS.read_text(encoding="utf-8")
         help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
         self.assertIn('"/InfernoMOO/sounds/"', code)
-        # A set folder comes first, then the package's sounds.
+        # A set folder comes first, then the package's sounds, then the
+        # sounds kept by the updater.
         update = code.split("function inferno.updatePath()", 1)[1].split("\nend", 1)[0]
         self.assertLess(update.index("settings.soundFolder"),
-                        update.index("hasPackageSounds()"))
+                        update.index("inferno.packageSounds"))
+        self.assertLess(update.index("inferno.packageSounds"),
+                        update.index("inferno.keptSounds"))
         self.assertIn('lower == "package" then', code)
         self.assertIn("inferno.usePackageSounds()", code)
         self.assertIn("mud sounds package", help_block)
@@ -559,7 +563,10 @@ class BuildTests(unittest.TestCase):
                                   "helper/nvdaControllerClient32.dll",
                                   "helper/speak.ps1",
                                   "sounds/general/beep.mp3",
-                                  "sounds/general/chime.wav"])
+                                  "sounds/general/chime.wav",
+                                  "sounds/sounds_version.txt"])
+                self.assertEqual(z.read("sounds/sounds_version.txt").decode(),
+                                 f"{build.SOUNDS_VERSION}\n")
                 self.assertIn('mpackage = "InfernoMOO"',
                               z.read("config.lua").decode("utf-8"))
                 info = z.getinfo("sounds/general/beep.mp3")
@@ -571,6 +578,92 @@ class BuildTests(unittest.TestCase):
                              / "beep.mp3").exists())
             self.assertEqual(build.main(["--with-sounds", "--sounds",
                                          str(Path(tmp) / "nowhere")]), 1)
+
+    def test_sounds_zip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sounds = Path(tmp) / "Inferno"
+            (sounds / "general").mkdir(parents=True)
+            (sounds / "general" / "chime.wav").write_bytes(b"RIFF")
+            out = build.build_sounds_zip(sounds, Path(tmp) / "out")
+            self.assertEqual(out.name, f"InfernoMOO-sounds-{build.SOUNDS_VERSION}.zip")
+            with zipfile.ZipFile(out) as z:
+                # Unpacked straight into the kept sounds folder.
+                self.assertEqual(sorted(z.namelist()),
+                                 ["general/chime.wav", "sounds_version.txt"])
+
+    def test_version_file(self):
+        text = build.version_text()
+        lines = dict(line.split("=", 1) for line in text.strip().split("\n"))
+        self.assertEqual(lines["version"], build.VERSION)
+        self.assertEqual(lines["sounds"], str(build.SOUNDS_VERSION))
+        self.assertEqual(lines["soundsurl"],
+                         f"https://github.com/{build.REPO}/releases/download/"
+                         f"sounds-{build.SOUNDS_VERSION}/InfernoMOO-sounds-"
+                         f"{build.SOUNDS_VERSION}.zip")
+
+    def test_updater_wired(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        update = build.UPDATE.read_text(encoding="utf-8")
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        self.assertIn("inferno.update.command(rest)", code)
+        keys = {k.find("name").text: k.find("script").text
+                for k in self.root.findall(".//KeyPackage//Key")}
+        self.assertEqual(keys["Ctrl+Shift+Alt+U check for updates"],
+                         'inferno.command("update")')
+        topic = "\n".join(self.help_topic(help_block, "update"))
+        for words in ("mud update ", "mud update install", "mud update auto on",
+                      "mud update auto off", "Ctrl+Shift+Alt+U"):
+            self.assertIn(words, topic)
+        self.assertIn("Ctrl+Shift+Alt+U", "\n".join(self.help_topic(help_block, "keys")))
+        self.assertIn("mud update auto on", "\n".join(self.help_topic(help_block, "settings")))
+        self.assertIn("update", help_block.split("\n\n", 1)[0])
+        command = update.split("function u.command(", 1)[1].split("\nend", 1)[0]
+        for word in ('"install"', '"auto"', '"auto on"', '"auto off"'):
+            self.assertIn(word, command)
+        # Looks where releases go, for the files a release has.
+        self.assertIn(f'u.repo = "{build.REPO}"', update)
+        self.assertIn('"/latest/download/version.txt"', update)
+        self.assertIn('"/latest/download/InfernoMOO.mpackage"', update)
+        for key in ("version", "sounds", "soundsurl"):
+            self.assertIn(f"{key}=", build.version_text())
+        self.assertIn("info.soundsurl", update)
+        # Checking at start is off unless turned on, and never installs.
+        startup = update.split("function u.startup()", 1)[1].split("\nend", 1)[0]
+        self.assertIn("if inferno.settings.updateAuto then", startup)
+        self.assertIn("u.check(true)", startup)
+        self.assertNotIn("install", startup)
+        # Reinstalling: stop what uses package files, keep the sounds, then
+        # swap the package.
+        reinstall = update.split("function u.reinstall(", 1)[1].split("\nend\n", 1)[0]
+        order = ["stopSounds()", "inferno.background.stop()", "os.rename(",
+                 'uninstallPackage("InfernoMOO")', "installPackage(package)"]
+        positions = [reinstall.index(step) for step in order]
+        self.assertEqual(positions, sorted(positions))
+        self.assertEqual(build.PACKAGE, "InfernoMOO")
+        # The kept sounds are used when the package's own aren't there.
+        update_path = code.split("function inferno.updatePath()", 1)[1].split("\nend", 1)[0]
+        self.assertLess(update_path.index("inferno.packageSounds"),
+                        update_path.index("inferno.keptSounds"))
+        self.assertIn('"/InfernoMOO-sounds/"', code)
+        # A download is matched to its own file, and given up on in time.
+        for name in ("sysDownloadDone", "sysDownloadError", "sysUnzipDone", "sysUnzipError"):
+            self.assertIn(f'"{name}"', update)
+        self.assertIn("tempTimer(seconds", update)
+
+    def test_release_script(self):
+        spec = importlib.util.spec_from_file_location(
+            "release", build.ROOT / "tools" / "release.py")
+        release = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(release)
+        notes = release.changelog_notes("0.21")
+        self.assertIn("Ctrl+Shift+M", notes)
+        self.assertNotIn("NVDA checklist", notes)
+        self.assertNotIn("## v0.20", notes)
+        self.assertEqual(release.changelog_notes("9.99"), "Version 9.99.")
+        # Publishing only with --publish.
+        main = (build.ROOT / "tools" / "release.py").read_text(encoding="utf-8")
+        self.assertIn('publish = "--publish" in args', main)
+        self.assertLess(main.index("if not publish:"), main.index('"gh", "release", "create"'))
 
     def test_speech_toggle_wired(self):
         code = build.HELPERS.read_text(encoding="utf-8")

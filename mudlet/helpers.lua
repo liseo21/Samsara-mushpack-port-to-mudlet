@@ -65,9 +65,13 @@ end
 -- The package with sounds inside unpacks them here (Mudlet puts a
 -- package's files in a folder named after it, in the profile).
 inferno.packageSounds = getMudletHomeDir():gsub("\\", "/") .. "/InfernoMOO/sounds/"
+-- Sounds kept outside the package's folder: "mud update install" moves or
+-- downloads them here, since reinstalling deletes the package's folder.
+inferno.keptSounds = getMudletHomeDir():gsub("\\", "/") .. "/InfernoMOO-sounds/"
 
 function inferno.hasPackageSounds()
   return inferno.folderExists(inferno.packageSounds)
+    or inferno.folderExists(inferno.keptSounds)
 end
 
 -- The soundpack builds sound names as path .. "general/beep.ogg". A sound
@@ -75,8 +79,10 @@ end
 function inferno.updatePath()
   if inferno.settings.soundFolder ~= "" then
     path = inferno.settings.soundFolder
-  elseif inferno.hasPackageSounds() then
+  elseif inferno.folderExists(inferno.packageSounds) then
     path = inferno.packageSounds
+  elseif inferno.folderExists(inferno.keptSounds) then
+    path = inferno.keptSounds
   else
     path = ""
   end
@@ -503,12 +509,12 @@ end
 inferno.helpText = [[
 InfernoMOO soundpack help. Commands start with mud (the older inferno works too).
 For one part only, type mud help and a topic,
-sounds, history, lines, review, speech, log, keys, aliases or settings.
+sounds, update, history, lines, review, speech, log, keys, aliases or settings.
 
 Sounds and volume:
   mud help            this list
-  mud help TOPIC      one part of this list (sounds, history, lines, review,
-                          speech, log, keys, aliases, settings)
+  mud help TOPIC      one part of this list (sounds, update, history, lines,
+                          review, speech, log, keys, aliases, settings)
   mud sounds          say where the sound folder is
   mud sounds FOLDER   set the sound folder
   mud sounds package  use the sounds that came with the package (if it has them)
@@ -537,6 +543,15 @@ Sounds and volume:
   mud volume up       turn the chosen volume up by 5 (F6)
   mud volume down     turn the chosen volume down by 5 (F5)
   mud volume next     choose general, music or ambience volume (F7)
+
+Updates:
+  mud update          check for a newer version (Ctrl+Shift+Alt+U)
+  mud update install  download the newest version and reinstall it, keeping
+                          your settings; sounds too, if you have none or
+                          they've changed
+  mud update auto on  check when Mudlet opens, and only tell you (off at first)
+  mud update auto off don't check by itself
+  mud update auto     say whether it checks by itself
 
 History (channel history):
   mud history next    next (newer) message in this channel (Alt+Down)
@@ -601,6 +616,7 @@ Keys:
   F5, F6, F7              volume down, up, choose which
   Ctrl+Shift+M            music on or off
   Ctrl+Shift+A            ambience on or off
+  Ctrl+Shift+Alt+U        check for updates
   Shift+Enter             power (sends power to the game)
   Ctrl+Shift+Enter        feint (sends feint to the game)
   Ctrl+Shift+F12          game text speech on or off
@@ -634,6 +650,8 @@ Settings (all kept between sessions):
   Save quiet lines        mud quiet on, mud quiet off (off at first)
   Music stays off         mud music stay on, mud music stay off (off at first)
   Ambience stays off      mud ambience stay on, mud ambience stay off
+                          (off at first)
+  Check for updates       mud update auto on, mud update auto off
                           (off at first)
   Volumes                 mud volume, or F5, F6, F7
   Spoken times in history mud history timestamps, or Alt+Shift+T
@@ -698,7 +716,7 @@ function inferno.command(args)
     if part then
       echo(part .. "\n")
     else
-      inferno.say("No help on " .. rest .. ". Topics: sounds, history, lines, review, speech, log, keys, aliases, settings.")
+      inferno.say("No help on " .. rest .. ". Topics: sounds, update, history, lines, review, speech, log, keys, aliases, settings.")
     end
   elseif cmd == "sounds" then
     local lower = rest:lower()
@@ -737,6 +755,8 @@ function inferno.command(args)
     inferno.quiet.command(rest)
   elseif cmd == "music" or cmd == "ambience" then
     inferno.loopCommand(cmd, rest)
+  elseif cmd == "update" then
+    inferno.update.command(rest)
   elseif cmd == "clear" or cmd == "echo" or cmd == "blanks" then
     inferno.optionCommand(cmd, rest)
   else

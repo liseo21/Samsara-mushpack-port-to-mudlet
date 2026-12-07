@@ -300,6 +300,34 @@ started them again.
   they come back in the next area; with stay on they stay off across areas,
   volume changes and a restart.
 
+### v0.22: Updater (built, waiting for NVDA test)
+So new versions install from inside Mudlet instead of by hand.
+- New versions go on the GitHub repository's Releases page
+  (liseo21/Samsara-mushpack-port-to-mudlet, public). Each release has the
+  small package (no sounds) and a version file; the sounds go in their own
+  file, only when they change (the package with sounds is 176 MB, too big
+  for the repository itself).
+- A script (`tools\release.py`) builds and makes the release. It only
+  publishes with `--publish`; without it, it shows what it would do. It
+  runs the tests and stops if anything isn't committed and pushed.
+- Uninstalling a package deletes its folder in the profile, sounds and
+  all, so the updater moves the package's sounds to `InfernoMOO-sounds`
+  in the profile first (after stopping sounds and the speech helper, so
+  no files are in use). The soundpack uses that folder when the package
+  has no sounds of its own.
+- Mudlet's downloads follow redirects (checked in Mudlet's source), so
+  GitHub's release links work; `installPackage` needs a file on disk, so
+  the package is downloaded first.
+- `mud update` (Ctrl+Shift+Alt+U) checks for a newer version and says which.
+- `mud update install` downloads it and reinstalls the package inside
+  Mudlet, keeping settings; it fetches the sounds too only if they changed.
+- Setting, off at first: `mud update auto on` checks when Mudlet opens and
+  only tells you; it never installs by itself.
+- Checklist: with an older version installed, `mud update` names the new
+  one; `mud update install` reinstalls it and NVDA reads the new version
+  loaded; settings are kept; with auto on, reopening Mudlet says an update
+  is ready.
+
 ## Setup found
 - Mudlet 4.19.0 is installed at
   `%LOCALAPPDATA%\Mudlet_64_\app-4.19.0\Mudlet.exe`.

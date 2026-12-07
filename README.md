@@ -9,6 +9,7 @@ the NVDA screen reader. See [PLAN.md](PLAN.md) for how it was built and
 - Volume keys (F5, F6, F7), saved between sessions.
 - Music and ambience on or off on their own keys (Ctrl+Shift+M,
   Ctrl+Shift+A), and they can stay off in every area.
+- Updates from inside Mudlet (`mud update`, Ctrl+Shift+Alt+U).
 - Channel history with the same Alt keys as MUSHclient.
 - Ctrl+1 to Ctrl+0 to read recent lines of output, and Ctrl+Shift keys to
   move through the output.
@@ -54,8 +55,9 @@ The soundpack's sounds are in this project's `sounds` folder.
    window, for example Ctrl+Tab. Then that key moves you to the output,
    where you read with the arrows.
 
-To update, remove InfernoMOO in the Package Manager and install the new
-`build\InfernoMOO.mpackage`. Your settings are kept.
+To update, type `mud update install` (see Updates below). Or by hand:
+remove InfernoMOO in the Package Manager and install the new
+`build\InfernoMOO.mpackage`. Your settings are kept either way.
 
 ## Help in Mudlet
 Soundpack commands start with `mud`, for example `mud help`. The older
@@ -98,6 +100,30 @@ Blank lines and lines the soundpack hides aren't saved.
 | `mud quiet open` | Open the saved lines in a text editor |
 | `mud quiet clear` | Empty the saved lines |
 
+## Updates
+New versions are published on this project's GitHub Releases page.
+`mud update install` downloads the newest one and reinstalls the package
+inside Mudlet, keeping your settings. It keeps your sounds too: they move
+to the `InfernoMOO-sounds` folder in the profile, since reinstalling
+deletes the package's own folder. It downloads the sounds (about 170 MB)
+only if you have none, or the release has new ones.
+
+| Key | Command | What it does |
+|---|---|---|
+| Ctrl+Shift+Alt+U | `mud update` | Check for a newer version |
+| | `mud update install` | Download the newest version and reinstall it |
+| | `mud update auto on`, `mud update auto off` | Check when Mudlet opens, and only tell you (off at first) |
+| | `mud update auto` | Say whether it checks by itself |
+
+### Publishing a release
+`py tools/release.py` shows what it would publish and changes nothing.
+`py tools/release.py --publish` runs the tests, then makes release
+vVERSION with `InfernoMOO.mpackage` and `version.txt`. It stops if anything
+isn't committed and pushed, or that release already exists. When the
+sounds change, count `SOUNDS_VERSION` up in `converter/build.py`: the next
+release then also makes a `sounds-N` release with the sounds zip. It needs
+the GitHub command `gh`, signed in.
+
 ## Music and ambience on or off
 Music and ambience each turn on and off on their own. `ss` turns both off.
 At first they come back in the next area, as in MUSHclient. Set one to stay
@@ -122,6 +148,7 @@ restarts, until you turn it on.
 | F7 | Choose general, music or ambience volume (`mud volume next`) |
 | Ctrl+Shift+M | Music on or off (`mud music toggle`) |
 | Ctrl+Shift+A | Ambience on or off (`mud ambience toggle`) |
+| Ctrl+Shift+Alt+U | Check for updates (`mud update`) |
 | Shift+Enter | Sends `power` to the game |
 | Ctrl+Shift+Enter | Sends `feint` to the game |
 | Ctrl+Shift+F12 | Game text speech on or off (`mud speech toggle`, or type `tts`) |
@@ -267,6 +294,7 @@ All kept between sessions:
 | Save lines with no sound | `mud quiet on`, `mud quiet off` (off at first) |
 | Music stays off once turned off | `mud music stay on`, `mud music stay off` (off at first) |
 | Ambience stays off once turned off | `mud ambience stay on`, `mud ambience stay off` (off at first) |
+| Check for updates when Mudlet opens | `mud update auto on`, `mud update auto off` (off at first) |
 | Speech while you're in another window | `mud background channels`, `mud background all`, `mud background off` (off at first) |
 | Clear the input line after each command | `mud clear on`, `mud clear off`; `mud clear` says which (Mudlet's own setting; off keeps your command, selected) |
 | Show your sent commands in the output | `mud echo on`, `mud echo off`; `mud echo` says which (Mudlet's own setting) |

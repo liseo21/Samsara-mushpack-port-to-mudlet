@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.22: Updater
+- `mud update` (Ctrl+Shift+Alt+U) checks this project's GitHub Releases
+  page for a newer version. `mud update install` downloads the newest one
+  and reinstalls the package inside Mudlet, keeping your settings.
+- Your sounds are kept: before reinstalling they move to the
+  `InfernoMOO-sounds` folder in the profile (reinstalling deletes the
+  package's own folder). Sounds are downloaded only if you have none, or
+  the release has new ones.
+- New setting, off at first: `mud update auto on` checks when Mudlet opens
+  and only tells you. It never installs by itself.
+- `py tools/release.py --publish` publishes a release (it only previews
+  without `--publish`). Sounds go in their own release, `sounds-1`, shared
+  by later releases until the sounds change.
+
+### NVDA checklist
+1. Install `build\InfernoMOO-with-sounds.mpackage` by hand as before.
+   NVDA reads "InfernoMOO soundpack 0.22 loaded".
+2. Press Ctrl+Shift+Alt+U. With no release published yet, NVDA says it
+   couldn't check. (After the first release: "You have the newest
+   version, 0.22.")
+3. After the first release is published, type `mud update install`.
+   NVDA says it's downloading, then installing, then "InfernoMOO
+   soundpack 0.22 loaded". Walk about: sounds still play, and your volumes
+   and settings are the same.
+4. Type `mud sounds`: it says it's using the sounds that came with the
+   package (now kept in `InfernoMOO-sounds`).
+5. Type `mud update auto on`, close and reopen Mudlet: nothing is said
+   when there's no newer version. Type `mud update auto` to hear it's on,
+   then `mud update auto off`.
+6. `mud help update` lists the update commands.
+
 ## v0.21: Music and ambience on their own keys (confirmed with NVDA, 2026-12-08)
 - Found while playing: `ss` stopped music and ambience, but the next area
   started them again.

@@ -8,6 +8,10 @@ Also makes build/InfernoMOO-with-sounds.mpackage, with the sounds inside
 (as .mp3, which Mudlet on Windows can play), so no sound folder needs
 setting. FOLDER defaults to the project's sounds folder. Converting to
 .mp3 needs soundfile: py -m pip install --user soundfile
+
+        py converter/build.py --sounds-zip [--sounds FOLDER]
+Also makes build/InfernoMOO-sounds.zip, the sounds alone, for a release
+(see tools/release.py); "mud update install" downloads and unpacks it.
 """
 
 import sys
@@ -18,8 +22,13 @@ from xml.etree import ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import convert  # noqa: E402
 
-VERSION = "0.21"
+VERSION = "0.22"
 PACKAGE = "InfernoMOO"
+# Count this up whenever the sounds change, so "mud update install"
+# downloads them again. Releases with the same number share one sounds file.
+SOUNDS_VERSION = 1
+# Where releases are published (tools/release.py) and the updater looks.
+REPO = "liseo21/Samsara-mushpack-port-to-mudlet"
 
 ROOT = Path(__file__).resolve().parent.parent
 HELPERS = ROOT / "mudlet" / "helpers.lua"
@@ -28,6 +37,7 @@ LINES = ROOT / "mudlet" / "lines.lua"
 READER = ROOT / "mudlet" / "reader.lua"
 BACKGROUND = ROOT / "mudlet" / "background.lua"
 QUIET = ROOT / "mudlet" / "quiet.lua"
+UPDATE = ROOT / "mudlet" / "update.lua"
 # The background speech helper and NVDA's 32-bit controller file, put in
 # the package's helper folder (Mudlet unpacks it into the profile).
 HELPER = ROOT / "mudlet" / "helper"
@@ -129,6 +139,8 @@ KEYS = [
      'inferno.command("music toggle")'),
     ("Ctrl+Shift+A ambience on or off", ord("A"), MOD_CTRL | MOD_SHIFT,
      'inferno.command("ambience toggle")'),
+    ("Ctrl+Shift+Alt+U check for updates", ord("U"), MOD_CTRL | MOD_SHIFT | MOD_ALT,
+     'inferno.command("update")'),
     ("Shift+Enter power", KEY_RETURN, MOD_SHIFT, 'expandAlias("power")'),
     ("Ctrl+Shift+Enter feint", KEY_RETURN, MOD_CTRL | MOD_SHIFT, 'expandAlias("feint")'),
     # MushReader's speech on/off key.
@@ -299,6 +311,7 @@ def make_package_xml():
     script_el(sgroup, "substitutions", READER.read_text(encoding="utf-8"))
     script_el(sgroup, "background speech", BACKGROUND.read_text(encoding="utf-8"))
     script_el(sgroup, "quiet lines", QUIET.read_text(encoding="utf-8"))
+    script_el(sgroup, "updater", UPDATE.read_text(encoding="utf-8"))
     script_el(sgroup, "channel history", HISTORY.read_text(encoding="utf-8"))
     script_el(sgroup, "recent lines", LINES.read_text(encoding="utf-8"))
     script_el(sgroup, "soundpack", main_script)
@@ -351,7 +364,38 @@ def build(out_dir=BUILD, sounds=None):
             for f, inside in sound_files(sounds):
                 f, inside = playable(f, inside, out_dir / "mp3")
                 z.write(f, inside, compress_type=zipfile.ZIP_STORED)
+            z.writestr("sounds/sounds_version.txt", f"{SOUNDS_VERSION}\n")
     return target
+
+
+def sounds_zip_name():
+    return f"{PACKAGE}-sounds-{SOUNDS_VERSION}.zip"
+
+
+def sounds_tag():
+    """The release that holds this sounds version's zip."""
+    return f"sounds-{SOUNDS_VERSION}"
+
+
+def build_sounds_zip(sounds, out_dir=BUILD):
+    """The sounds alone, for "mud update install" to unpack into the
+    profile's InfernoMOO-sounds folder (so no "sounds/" at the front)."""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / sounds_zip_name()
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED) as z:
+        for f, inside in sound_files(sounds):
+            f, inside = playable(f, inside, out_dir / "mp3")
+            z.write(f, inside[len("sounds/"):])
+        z.writestr("sounds_version.txt", f"{SOUNDS_VERSION}\n")
+    return target
+
+
+def version_text():
+    """version.txt, attached to each release; the updater reads it."""
+    url = (f"https://github.com/{REPO}/releases/download/"
+           f"{sounds_tag()}/{sounds_zip_name()}")
+    return f"version={VERSION}\nsounds={SOUNDS_VERSION}\nsoundsurl={url}\n"
 
 
 def playable(f, inside, cache):
@@ -391,6 +435,18 @@ def main(args):
         out = build(sounds=folder)
         count = sum(1 for _ in sound_files(folder))
         print(f"Built {out} with {count} sounds")
+    if "--sounds-zip" in args:
+        folder = SOUNDS
+        if "--sounds" in args:
+            i = args.index("--sounds")
+            if i + 1 >= len(args):
+                print("--sounds needs a folder")
+                return 1
+            folder = Path(args[i + 1])
+        if not folder.is_dir():
+            print(f"Sound folder not found: {folder}")
+            return 1
+        print(f"Built {build_sounds_zip(folder)}")
     return 0
 
 
