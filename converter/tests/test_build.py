@@ -1,3 +1,4 @@
+import importlib.util
 import sys
 import tempfile
 import unittest
@@ -336,7 +337,7 @@ class BuildTests(unittest.TestCase):
         self.assertNotIn("power.ogg]]", listing.replace("combat/power.ogg]]", ""))
         self.assertIn("inferno.missingCommand()", code)
         self.assertIn("inferno.standinsCommand(", code)
-        self.assertIn("file = inferno.standIn(file)", code)
+        self.assertIn("or inferno.standIn(file)", code)
         # Off unless turned on.
         self.assertIn("if not inferno.settings.standins", code)
         for words in ("mud sounds missing", "mud sounds standins on"):
@@ -368,23 +369,56 @@ class BuildTests(unittest.TestCase):
         self.assertIn("mud sounds package", help_block)
         # "No folder" checks look at the sounds in use, not only the setting.
         self.assertNotIn('if inferno.settings.soundFolder == "" then', code)
+        # The .mp3 copy plays when the soundpack asks for the .ogg, also for
+        # stand-ins and the missing list; a folder of .ogg gets a warning.
+        self.assertIn("function inferno.soundFile(file)", code)
+        self.assertIn("file = inferno.soundFile(file) or inferno.standIn(file)", code)
+        self.assertIn("return inferno.soundFile(path .. instead)", code)
+        self.assertIn("if not inferno.soundFile(path .. name) then", code)
+        self.assertNotIn("io.exists(path", code)
+        self.assertEqual(code.count("inferno.warnOgg(folder)")
+                         - code.count("function inferno.warnOgg(folder)"), 2)
+
+    @unittest.skipUnless(importlib.util.find_spec("soundfile")
+                         and (build.SOUNDS / "general" / "beep.ogg").exists(),
+                         "needs soundfile and the project's sounds")
+    def test_volume_zero_is_silent(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        start = code.split("function inferno.startSound(", 1)[1].split("\nend", 1)[0]
+        self.assertLess(start.index("if vol <= 0 then"), start.index("playSoundFile("))
+        # Loops are remembered even when silent, so turning up restarts them.
+        play = code.split("function ppi.play(", 1)[1].split("\nend", 1)[0]
+        self.assertIn("inferno.loops[id] = { file = file, vol = vol }", play)
+        slide = code.split("function ppi.slideVol(", 1)[1].split("\nend", 1)[0]
+        self.assertIn("inferno.startSound(id, loop.file, true, loop.vol", slide)
 
     def test_build_with_sounds(self):
+        import shutil
         with tempfile.TemporaryDirectory() as tmp:
             sounds = Path(tmp) / "Inferno"
             (sounds / "general").mkdir(parents=True)
-            (sounds / "general" / "beep.ogg").write_bytes(b"OggS")
+            shutil.copy(build.SOUNDS / "general" / "beep.ogg",
+                        sounds / "general" / "beep.ogg")
+            (sounds / "general" / "chime.wav").write_bytes(b"RIFF")
             (sounds / "notes.txt").write_text("not a sound")
             out = build.build(Path(tmp) / "out", sounds=sounds)
             self.assertEqual(out.name, "InfernoMOO-with-sounds.mpackage")
             with zipfile.ZipFile(out) as z:
+                # .ogg turned into .mp3 (Mudlet on Windows can't play .ogg);
+                # other sounds kept as they are.
                 self.assertEqual(sorted(z.namelist()),
                                  ["InfernoMOO.xml", "config.lua",
-                                  "sounds/general/beep.ogg"])
+                                  "sounds/general/beep.mp3",
+                                  "sounds/general/chime.wav"])
                 self.assertIn('mpackage = "InfernoMOO"',
                               z.read("config.lua").decode("utf-8"))
-                info = z.getinfo("sounds/general/beep.ogg")
+                info = z.getinfo("sounds/general/beep.mp3")
                 self.assertEqual(info.compress_type, zipfile.ZIP_STORED)
+                mp3 = z.read("sounds/general/beep.mp3")
+                self.assertTrue(mp3[:3] == b"ID3" or mp3[0] == 0xFF)
+            # Made once, kept for the next build.
+            self.assertTrue((Path(tmp) / "out" / "mp3" / "sounds" / "general"
+                             / "beep.mp3").exists())
             self.assertEqual(build.main(["--with-sounds", "--sounds",
                                          str(Path(tmp) / "nowhere")]), 1)
 

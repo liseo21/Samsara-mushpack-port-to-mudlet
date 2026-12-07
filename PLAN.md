@@ -226,7 +226,22 @@ use the command.
   turn it off, the command stays selected; same for echo and blanks;
   restart Mudlet, the settings were kept.
 
-### v0.18: Speech while you're in another window
+### v0.18: Sounds play in Mudlet on Windows (built, waiting for NVDA test)
+Found while testing v0.17: no sound ever played. Mudlet on Windows uses
+Windows' own player, which plays .wav and .mp3 but not .ogg, and every
+soundpack sound is .ogg (Mudlet's other player, FFmpeg, didn't help).
+- `py converter/build.py --with-sounds` turns each .ogg into an .mp3 (with
+  the Python add-on soundfile) and puts the .mp3 files in the package. The
+  copies are kept in `build\mp3`, so later builds are quick.
+- The soundpack still asks for `.ogg` names; it plays the `.mp3` copy when
+  there is one, also for stand-ins and `mud sounds missing`.
+- Setting a folder of .ogg sounds on Windows says they can't play there,
+  and suggests `mud sounds package`.
+- Volume 0 is silent (Mudlet played volume 0 sounds anyway).
+- Checklist: install the new big package; `mud sounds package`; `mud test`
+  beeps; walking and channels make sounds.
+
+### v0.19: Speech while you're in another window
 NVDA probably only reads Mudlet's text while Mudlet is the window in
 front (Mudlet sends it as notifications, which NVDA ignores from other
 windows). MUSHclient's MushReader spoke everywhere. First test this: page

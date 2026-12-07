@@ -99,6 +99,16 @@ function inferno.setSoundFolder(folder)
   inferno.saveSettings()
   inferno.updatePath()
   inferno.say("Sound folder set to " .. folder)
+  inferno.warnOgg(folder)
+end
+
+-- Mudlet on Windows plays .mp3 and .wav but not .ogg.
+function inferno.warnOgg(folder)
+  if getOS() == "windows" and not io.exists(folder .. "general/beep.mp3")
+      and io.exists(folder .. "general/beep.ogg") then
+    inferno.say("This folder's sounds are .ogg, which Mudlet on Windows can't play. "
+      .. "The package with sounds inside has them as .mp3: type mud sounds package.")
+  end
 end
 
 function inferno.showSoundFolder()
@@ -109,6 +119,7 @@ function inferno.showSoundFolder()
     inferno.say("No sound folder set. Type: mud sounds <folder>")
   elseif inferno.folderExists(folder) then
     inferno.say("Sound folder: " .. folder)
+    inferno.warnOgg(folder)
   else
     inferno.say("Sound folder is set to " .. folder .. " but it can't be found.")
   end
@@ -127,6 +138,11 @@ function inferno.clampVolume(vol)
 end
 
 function inferno.startSound(id, file, looping, vol, fadein)
+  -- Mudlet doesn't play volume 0 silently, so at 0 don't play at all. A
+  -- loop is still remembered (ppi.play), so turning it up starts it again.
+  if vol <= 0 then
+    return
+  end
   playSoundFile({
     name = file,
     volume = vol,
@@ -140,15 +156,27 @@ end
 -- Play a sound file. loop: 1 to loop forever, 0 to play once.
 -- pan is ignored (Mudlet can't pan). vol: 0 to 100.
 -- Returns an id for ppi.stop, or 0 if the file is missing.
+-- The file to play for a sound name: its .mp3 copy if there is one (Mudlet
+-- on Windows can't play .ogg; the package with sounds inside has them as
+-- .mp3), otherwise the file itself. nil if neither is there.
+function inferno.soundFile(file)
+  local mp3 = file:gsub("%.ogg$", ".mp3")
+  if mp3 ~= file and io.exists(mp3) then
+    return mp3
+  end
+  if io.exists(file) then
+    return file
+  end
+  return nil
+end
+
 function ppi.play(file, loop, pan, vol)
   if not file then
     return 0
   end
-  if not io.exists(file) then
-    file = inferno.standIn(file)
-    if not file then
-      return 0
-    end
+  file = inferno.soundFile(file) or inferno.standIn(file)
+  if not file then
+    return 0
   end
   inferno.nextSoundId = inferno.nextSoundId + 1
   local id = inferno.nextSoundId
@@ -194,8 +222,8 @@ function inferno.standIn(file)
     return nil
   end
   local instead = inferno.standins[file:sub(#path + 1)]
-  if instead and io.exists(path .. instead) then
-    return path .. instead
+  if instead then
+    return inferno.soundFile(path .. instead)
   end
   return nil
 end
@@ -204,7 +232,7 @@ end
 function inferno.missingSounds()
   local missing = {}
   for _, name in ipairs(inferno.soundNames or {}) do
-    if not io.exists(path .. name) then
+    if not inferno.soundFile(path .. name) then
       missing[#missing + 1] = name
     end
   end

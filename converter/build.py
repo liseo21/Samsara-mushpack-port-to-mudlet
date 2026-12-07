@@ -4,9 +4,10 @@ Usage:  py converter/build.py
 Makes:  build/InfernoMOO.mpackage  (install it in Mudlet's Package Manager)
 
         py converter/build.py --with-sounds [--sounds FOLDER]
-Also makes build/InfernoMOO-with-sounds.mpackage, with the sounds inside,
-so no sound folder needs setting. FOLDER defaults to the project's
-sounds folder.
+Also makes build/InfernoMOO-with-sounds.mpackage, with the sounds inside
+(as .mp3, which Mudlet on Windows can play), so no sound folder needs
+setting. FOLDER defaults to the project's sounds folder. Converting to
+.mp3 needs soundfile: py -m pip install --user soundfile
 """
 
 import sys
@@ -17,7 +18,7 @@ from xml.etree import ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import convert  # noqa: E402
 
-VERSION = "0.17"
+VERSION = "0.18"
 PACKAGE = "InfernoMOO"
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -303,8 +304,29 @@ def build(out_dir=BUILD, sounds=None):
         if sounds:
             # Sounds are already squeezed; storing them is faster.
             for f, inside in sound_files(sounds):
+                f, inside = playable(f, inside, out_dir / "mp3")
                 z.write(f, inside, compress_type=zipfile.ZIP_STORED)
     return target
+
+
+def playable(f, inside, cache):
+    """Mudlet on Windows can't play .ogg, so give an .mp3 copy instead,
+    made once and kept in cache. The soundpack plays the .mp3 when it's
+    asked for the .ogg."""
+    if f.suffix.lower() != ".ogg":
+        return f, inside
+    inside = inside[:-4] + ".mp3"
+    mp3 = cache / inside
+    if not mp3.exists() or mp3.stat().st_mtime < f.stat().st_mtime:
+        try:
+            import soundfile
+        except ImportError:
+            sys.exit("Converting the sounds to .mp3 needs soundfile: "
+                     "py -m pip install --user soundfile")
+        mp3.parent.mkdir(parents=True, exist_ok=True)
+        data, rate = soundfile.read(str(f))
+        soundfile.write(str(mp3), data, rate, format="MP3")
+    return mp3, inside
 
 
 def main(args):

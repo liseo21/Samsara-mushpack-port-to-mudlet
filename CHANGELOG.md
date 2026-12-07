@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.18: Sounds play in Mudlet on Windows
+- No soundpack sound had ever played in Mudlet: Mudlet on Windows uses
+  Windows' own player, which plays .wav and .mp3 but not .ogg, and all the
+  sounds are .ogg.
+- The package with sounds inside now has them as .mp3 (made from the .ogg
+  when building, with the Python add-on soundfile). It's about 176 MB.
+- The soundpack still asks for the .ogg names and plays the .mp3 copy, so
+  nothing else changed. Stand-ins and `mud sounds missing` use the .mp3
+  too.
+- If you set a sound folder that only has .ogg sounds, the soundpack says
+  Mudlet on Windows can't play them and suggests `mud sounds package`.
+- Volume 0 is now silent. Mudlet still played a sound at volume 0, so
+  music turned all the way down kept playing. Turning it up again
+  starts the music again.
+
+### NVDA checklist
+1. In Mudlet's Package Manager (Alt+O), remove InfernoMOO, then install
+   `build\InfernoMOO-with-sounds.mpackage`. Wait for NVDA to read
+   "InfernoMOO soundpack 0.18 loaded".
+2. Type `mud sounds package` (if `mud sounds` names a folder).
+3. Type `mud test`. You hear the beep.
+4. Walk around and watch a channel. Steps, doors and channel sounds play,
+   and area music and ambience start.
+5. Press F6 and F5. The sounds get louder and quieter.
+6. Press F7 until NVDA says music, then F5 until it says muted (or type
+   `mud volume m 0`). The music stops. Press F6: the music comes back.
+
 ## v0.17: Input line and screen options (confirmed with NVDA, 2026-12-07)
 Three of Mudlet's own settings, hard to reach with NVDA, now have `mud`
 commands. They change Mudlet's setting, so it's kept in the profile, and

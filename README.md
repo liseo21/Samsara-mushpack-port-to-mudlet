@@ -15,15 +15,19 @@ the NVDA screen reader. See [PLAN.md](PLAN.md) for how it was built and
 - The soundpack's aliases and numpad keys.
 
 ## Set up from a fresh start
-You need Mudlet (4.19 or later) and Python (`py`) to build the package.
+You need Mudlet (4.19 or later) and Python (`py`) to build the package,
+with the Python add-on soundfile (`py -m pip install --user soundfile`).
 The soundpack's sounds are in this project's `sounds` folder.
 
 1. **Build the package.** In this folder, run
    `py converter/build.py --with-sounds`. It makes
-   `build\InfernoMOO-with-sounds.mpackage` (about 155 MB), with the sounds
+   `build\InfernoMOO-with-sounds.mpackage` (about 176 MB), with the sounds
    inside, and the small `build\InfernoMOO.mpackage` without them (for
    people who keep the sounds in their own folder). Add `--sounds FOLDER`
-   to take the sounds from another folder.
+   to take the sounds from another folder. The first build takes a minute
+   or two: Mudlet on Windows can't play the soundpack's .ogg sounds, so
+   the build makes .mp3 copies (kept in `build\mp3` for next time), and
+   the soundpack plays those.
 2. **Make a Mudlet profile.** In Mudlet's profile window press New, and
    give it a name, server `moo.samsara-moo.com` and port `7999`. Leave
    secure connection off.
@@ -39,7 +43,10 @@ The soundpack's sounds are in this project's `sounds` folder.
    `build\InfernoMOO-with-sounds.mpackage`. NVDA reads "InfernoMOO
    soundpack ... loaded". Type `mud test` to hear a beep.
 4. **Only with the small package:** set your sound folder, for example
-   `mud sounds C:\path\to\Inferno`, then `mud test` to hear a beep.
+   `mud sounds C:\path\to\Inferno`, then `mud test` to hear a beep. On
+   Windows the folder needs .mp3 (or .wav) sounds; the soundpack plays
+   `beep.mp3` when it's asked for `beep.ogg`, and warns you if the folder
+   only has .ogg.
 5. **Read the output with NVDA** (optional). Press Alt+P for Preferences
    and set the key that switches between the input line and the main
    window, for example Ctrl+Tab. Then that key moves you to the output,
