@@ -17,7 +17,7 @@ from xml.etree import ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import convert  # noqa: E402
 
-VERSION = "0.16"
+VERSION = "0.17"
 PACKAGE = "InfernoMOO"
 
 ROOT = Path(__file__).resolve().parent.parent

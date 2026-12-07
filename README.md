@@ -206,6 +206,9 @@ All kept between sessions:
 | Start logging by itself | `mud log auto on`, `mud log auto off` (off at first) |
 | Substitutions | `mud subst on`, `mud subst off` (off at first), and those you add |
 | Stop speech when you press Enter | `mud interrupt on`, `mud interrupt off`, or Ctrl+Alt+Enter (off at first) |
+| Clear the input line after each command | `mud clear on`, `mud clear off`; `mud clear` says which (Mudlet's own setting; off keeps your command, selected) |
+| Show your sent commands in the output | `mud echo on`, `mud echo off`; `mud echo` says which (Mudlet's own setting) |
+| Blank lines from the game | `mud blanks hide`, `mud blanks show`; `mud blanks` says which (Mudlet's own setting) |
 
 ## Not moved from MUSHclient
 - MushReader's `tts_stop` and `ftts`.

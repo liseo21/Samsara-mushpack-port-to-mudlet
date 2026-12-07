@@ -167,6 +167,27 @@ class BuildTests(unittest.TestCase):
             if not re.match(r"Alt\+\d$", key):
                 self.assertIn(key, help_block, key)
 
+    def test_mudlet_options_wired(self):
+        import re
+        code = build.HELPERS.read_text(encoding="utf-8")
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        settings = "\n".join(self.help_topic(help_block, "settings"))
+        table = code.split("inferno.mudletOptions = {", 1)[1].split("\n}", 1)[0]
+        for name, setting, words in (("clear", "autoClearInputLine", ("on", "off")),
+                                     ("echo", "showSentText", ("on", "off")),
+                                     ("blanks", "blankLinesBehaviour", ("hide", "show"))):
+            self.assertIn(f'cmd == "{name}"', code)
+            block = table.split(f"  {name} = {{", 1)[1].split("\n  },", 1)[0]
+            self.assertIn(f'setting = "{setting}"', block)
+            self.assertEqual(set(re.findall(r"(\w+) = ", block.split("words = {", 1)[1]
+                                            .split("}", 1)[0])), set(words))
+            for word in words:
+                self.assertIn(f"mud {name} {word}", settings)
+            self.assertIn(f"mud {name} says which", settings.replace("\n", " ")
+                          .replace("  ", " ").replace("  ", " "))
+        self.assertIn("setConfig(opt.setting, value)", code)
+        self.assertIn("getConfig(opt.setting)", code)
+
     def help_topic(self, help_block, topic):
         """Python copy of inferno.helpTopic in helpers.lua."""
         inside, lines = False, []

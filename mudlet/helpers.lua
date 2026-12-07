@@ -469,6 +469,12 @@ Settings (all kept between sessions):
                           substitutions you add
   Stop speech on Enter    mud interrupt on, mud interrupt off, or Ctrl+Alt+Enter
                           (off at first)
+  Clear the input line    mud clear on, mud clear off (Mudlet's own setting;
+                          off keeps your command, selected; mud clear says which)
+  Show sent commands      mud echo on, mud echo off
+                          (Mudlet's own setting; mud echo says which)
+  Blank lines             mud blanks hide, mud blanks show
+                          (Mudlet's own setting; mud blanks says which)
 
 Log (saving game output to a text file):
   mud log                 logging on or off (Ctrl+Shift+L)
@@ -548,6 +554,8 @@ function inferno.command(args)
     inferno.interruptCommand(rest)
   elseif cmd == "subst" then
     inferno.reader.command(rest)
+  elseif cmd == "clear" or cmd == "echo" or cmd == "blanks" then
+    inferno.optionCommand(cmd, rest)
   else
     inferno.say("Unknown command. Type: mud help")
   end
@@ -707,6 +715,56 @@ function inferno.interruptCommand(rest)
   inferno.saveSettings()
   inferno.speechSay(inferno.settings.interrupt
     and "Interrupt on enter on." or "Interrupt on enter off.")
+end
+
+------------------------------------------------------------------
+-- Mudlet's own input line and screen settings, as mud commands
+-- ("mud clear", "mud echo", "mud blanks"). Each is Mudlet's setting, kept
+-- in the profile; nothing changes until the command is used.
+------------------------------------------------------------------
+inferno.mudletOptions = {
+  clear = {
+    setting = "autoClearInputLine",
+    words = { on = true, off = false },
+    usage = "Type: mud clear, mud clear on, mud clear off",
+    say = function(v)
+      return v and "Input line clears after each command."
+        or "Input line keeps your command, selected."
+    end,
+  },
+  echo = {
+    setting = "showSentText",
+    words = { on = true, off = false },
+    usage = "Type: mud echo, mud echo on, mud echo off",
+    say = function(v)
+      return v and "Sent commands are shown in the output."
+        or "Sent commands are not shown in the output."
+    end,
+  },
+  blanks = {
+    setting = "blankLinesBehaviour",
+    words = { hide = "hide", show = "show" },
+    usage = "Type: mud blanks, mud blanks hide, mud blanks show",
+    say = function(v)
+      if v == "hide" then return "Blank lines are hidden." end
+      if v == "replacewithspace" then return "Blank lines show as a space." end
+      return "Blank lines are shown."
+    end,
+  },
+}
+
+function inferno.optionCommand(name, rest)
+  local opt = inferno.mudletOptions[name]
+  local word = (rest or ""):lower()
+  if word ~= "" then
+    local value = opt.words[word]
+    if value == nil then
+      inferno.say(opt.usage)
+      return
+    end
+    setConfig(opt.setting, value)
+  end
+  inferno.speechSay(opt.say(getConfig(opt.setting)))
 end
 
 function inferno.sayVolumes()

@@ -209,7 +209,7 @@ So the soundpack installs in one step, with no sound folder to set.
 - Checklist: in a new profile, install the big package; `mud test` beeps
   with no folder set; `mud sounds` says it's using the package's sounds.
 
-### v0.17: Input line and screen options
+### v0.17: Input line and screen options (confirmed with NVDA, 2026-12-07)
 Mudlet keeps your command in the input line, selected, after you press
 Enter. Its settings for this and a few related things are hard to reach
 with NVDA, so give them `mud` commands. Each uses Mudlet's own setting

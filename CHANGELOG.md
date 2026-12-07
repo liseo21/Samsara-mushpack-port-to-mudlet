@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.17: Input line and screen options (confirmed with NVDA, 2026-12-07)
+Three of Mudlet's own settings, hard to reach with NVDA, now have `mud`
+commands. They change Mudlet's setting, so it's kept in the profile, and
+nothing changes until you use them. NVDA says the new state each time.
+- `mud clear on`, `mud clear off`, `mud clear`: empty the input line after
+  each command, or keep your command there, selected (Mudlet's way).
+- `mud echo on`, `mud echo off`, `mud echo`: show your sent commands in
+  the output, or not.
+- `mud blanks hide`, `mud blanks show`, `mud blanks`: hide the game's
+  blank lines, or show them.
+- `mud help settings` lists them.
+
+### NVDA checklist
+1. Run `py converter/build.py --with-sounds`. In Mudlet Samsara's Package
+   Manager (Alt+O), remove InfernoMOO and install
+   `build\InfernoMOO-with-sounds.mpackage`. NVDA reads "InfernoMOO
+   soundpack 0.17 loaded".
+2. Type `mud clear`. NVDA says the input line keeps your command.
+3. Type `mud clear on`, then send `look`. The input line is empty
+   afterwards (read it with NVDA's say-all or arrows).
+4. Type `mud clear off`, then send `look`. `look` stays, selected.
+5. Type `mud echo off`, send `look`, and press Ctrl+2: the line before the
+   room isn't your command. `mud echo on` brings it back.
+6. Type `mud blanks hide`. Blank lines from the game stop appearing (check
+   with Ctrl+Shift+U in the output). `mud blanks show` brings them back.
+7. Set the ones you like, close Mudlet and open it again. `mud clear`,
+   `mud echo` and `mud blanks` say what you left them at.
+
 ## v0.16: Sounds inside the package (confirmed with NVDA, 2026-12-07)
 - A second, bigger package: `build\InfernoMOO-with-sounds.mpackage`, with
   all 568 sounds inside (about 155 MB). Make it with
