@@ -233,7 +233,10 @@ All kept between sessions:
 - `tools/make_shortcut.ps1`: makes the desktop shortcut for a profile.
 - `mudlet/lines.lua`: recent lines (Ctrl+1 to Ctrl+0) and the review cursor.
 - `converter/build.py`: builds the package (`--with-sounds` for the one
-  with sounds inside).
+  with sounds inside). Its `EXTRA_TRIGGERS` list adds sounds for game lines
+  the MUSHclient soundpack missed (for example a stairs sound for any
+  going up or down stairs line without one, like "You head down the
+  stairs."). They run after the soundpack's own triggers.
 - `sounds/`: the soundpack's 568 sounds, copied from the MUSHclient
   soundpack (the same as olsonale/infernoMoo-soundpack on GitHub).
 - `converter/convert.py`: turns the MUSHclient triggers and script in

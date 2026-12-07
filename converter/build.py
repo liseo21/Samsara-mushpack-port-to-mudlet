@@ -220,10 +220,34 @@ def sound_list_lua():
             "inferno.soundNames = {\n" + body + "\n}\n")
 
 
+# Game lines the MUSHclient soundpack had no sound for, added here so the
+# original file stays as it was: (regex, sequence, Lua to run). Triggers
+# with a higher sequence run later, and only if no earlier trigger took the
+# line, so a catch-all at 1000 never doubles a sound the soundpack has.
+STAIRS = 'ppi.play(path.."steps/stairs.ogg",0,0,Gv)'
+EXTRA_TRIGGERS = [
+    # Any going up or down stairs without its own sound, for example
+    # "You head down the stairs." (the soundpack only had "up").
+    (r"^You (?:head|climb|go|walk|step|run|hurry|make your way|start)\b"
+     r".*\b(?:up|down)\b.*\b(?:stairs?|staircase|stairway|stairwell|steps)\b",
+     1000, STAIRS),
+]
+
+
+def extra_triggers(start):
+    return [convert.Trigger(match=regex, regexp=True, ignore_case=False,
+                            enabled=True, sequence=sequence, order=start + i,
+                            group="moves", send_to="12", send=code,
+                            omit=False, keep_evaluating=False)
+            for i, (regex, sequence, code) in enumerate(EXTRA_TRIGGERS)]
+
+
 def make_package_xml():
     helpers = HELPERS.read_text(encoding="utf-8").replace("@VERSION@", VERSION)
     plugin = convert.read_plugin(SOURCE_PLUGIN)
     triggers = convert.read_triggers(plugin)
+    triggers += extra_triggers(len(triggers))
+    triggers.sort(key=lambda t: (t.sequence, t.order))
     main_script = convert.read_main_script(plugin)
 
     root = ET.Element("MudletPackage", version="1.001")

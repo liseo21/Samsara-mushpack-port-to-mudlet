@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.18: Sounds play in Mudlet on Windows
+## v0.18: Sounds play in Mudlet on Windows (confirmed with NVDA, 2026-12-08)
 - No soundpack sound had ever played in Mudlet: Mudlet on Windows uses
   Windows' own player, which plays .wav and .mp3 but not .ogg, and all the
   sounds are .ogg.
@@ -13,7 +13,18 @@
   Mudlet on Windows can't play them and suggests `mud sounds package`.
 - Volume 0 is now silent. Mudlet still played a sound at volume 0, so
   music turned all the way down kept playing. Turning it up again
-  starts the music again.
+  starts the music again. Turning music or ambience down also really
+  stops the old loop now (Mudlet ignored the name it was stopped by).
+- New: any line where you go up or down stairs ("You head down the
+  stairs.", "You climb up the staircase." and so on) plays the stairs
+  sound if the soundpack has no sound of its own for it. The MUSHclient
+  soundpack had nothing for going down. It runs after all the other
+  triggers, so lines with their own sound (like the spooky train station
+  stairs) keep it. Extra lines like this live in `EXTRA_TRIGGERS` in
+  `converter/build.py`, so the original file is kept as it was.
+- Still silent unless stand-ins are on: "You head up through ... into
+  ..." (a hall's stairs), whose sound was never in the soundpack.
+  `mud sounds standins on` plays the stairs sound for it.
 
 ### NVDA checklist
 1. In Mudlet's Package Manager (Alt+O), remove InfernoMOO, then install
@@ -26,6 +37,8 @@
 5. Press F6 and F5. The sounds get louder and quieter.
 6. Press F7 until NVDA says music, then F5 until it says muted (or type
    `mud volume m 0`). The music stops. Press F6: the music comes back.
+7. Go down some stairs ("You head down the stairs."), and up again. You
+   hear the stairs sound both ways, once each time.
 
 ## v0.17: Input line and screen options (confirmed with NVDA, 2026-12-07)
 Three of Mudlet's own settings, hard to reach with NVDA, now have `mud`

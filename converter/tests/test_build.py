@@ -60,13 +60,48 @@ class BuildTests(unittest.TestCase):
 
     def test_all_triggers_included_after_new_line_trigger(self):
         triggers = self.root.findall(".//TriggerPackage//Trigger")
-        self.assertEqual(len(triggers), 560 + 1)
+        self.assertEqual(len(triggers), 560 + len(build.EXTRA_TRIGGERS) + 1)
         first = triggers[0]
         self.assertEqual(first.find("script").text, "inferno.newLine()")
         self.assertEqual(first.find("regexCodePropertyList/integer").text, build.PATTERN_LUA)
         for t in triggers[1:]:
             self.assertTrue(t.find("script").text.startswith("if not inferno.claim("))
             self.assertEqual(t.find("regexCodePropertyList/integer").text, build.PATTERN_REGEX)
+
+    def test_extra_triggers(self):
+        import re
+        triggers = self.root.findall(".//TriggerPackage//Trigger")
+        patterns = [(t.find("regexCodeList/string").text, t.find("script").text)
+                    for t in triggers[1:] if t.get("isActive") == "yes"]
+        stairs_regex = build.EXTRA_TRIGGERS[0][0]
+        # The catch-all runs last, so lines with their own sound keep it.
+        self.assertEqual(patterns[-1][0], stairs_regex)
+        self.assertIn(build.STAIRS, patterns[-1][1])
+        self.assertIn("inferno.claim(false)", patterns[-1][1])
+
+        def first_sound(line):
+            for regex, script in patterns:
+                if re.search(regex, line):
+                    return re.search(r'path\.\."([^"]+)"', script).group(1)
+            return None
+
+        for line, sound in {
+            "You head down the stairs.": "steps/stairs.ogg",
+            "You head up the stairs.": "steps/stairs.ogg",
+            "You climb down the narrow stairs.": "steps/stairs.ogg",
+            "You make your way up the staircase.": "steps/stairs.ogg",
+            "You head down the twisting concrete stairs to the train station.":
+                "steps/stairs spooky.ogg",
+        }.items():
+            self.assertEqual(first_sound(line), sound, line)
+        for line in ("You head up through the gate into the yard.",
+                     "Bob heads down the stairs.", "You look at the stairs."):
+            self.assertFalse(re.search(stairs_regex, line), line)
+        # Every extra trigger's sound is one the soundpack has.
+        for _line, _seq, code in build.EXTRA_TRIGGERS:
+            for name in re.findall(r'path\.\."([^"]+)"', code):
+                if build.SOUNDS.exists():
+                    self.assertTrue((build.SOUNDS / name).exists(), name)
 
     def test_trigger_patterns_are_valid_regex(self):
         import re
@@ -91,8 +126,12 @@ class BuildTests(unittest.TestCase):
 
     def test_loops_tagged_apart_from_one_off_sounds(self):
         code = build.HELPERS.read_text(encoding="utf-8")
-        self.assertIn('tag = looping and "inferno-loop" or "inferno"', code)
-        self.assertIn('stopSounds({ tag = "inferno-loop" })', code)
+        # ppi.stop(0) stops only the remembered loops, not one-off sounds.
+        stop = code.split("function ppi.stop(", 1)[1].split("\nend", 1)[0]
+        self.assertIn("for loopId in pairs(inferno.loops) do", stop)
+        self.assertNotIn("stopSounds()", code)
+        play = code.split("function ppi.play(", 1)[1].split("\nend", 1)[0]
+        self.assertIn("if looping then", play)
 
     def test_volume_command_uses_soundpack_save(self):
         code = build.HELPERS.read_text(encoding="utf-8")
@@ -391,6 +430,12 @@ class BuildTests(unittest.TestCase):
         self.assertIn("inferno.loops[id] = { file = file, vol = vol }", play)
         slide = code.split("function ppi.slideVol(", 1)[1].split("\nend", 1)[0]
         self.assertIn("inferno.startSound(id, loop.file, true, loop.vol", slide)
+        # Mudlet ignores key when stopping sounds, so each has its own tag.
+        self.assertIn('tag = "inferno" .. id,', start)
+        self.assertNotIn("stopSounds({ key", code)
+        self.assertIn('stopSounds({ tag = "inferno" .. id })', slide)
+        stop = code.split("function ppi.stop(", 1)[1].split("\nend", 1)[0]
+        self.assertIn('stopSounds({ tag = "inferno" .. loopId })', stop)
 
     def test_build_with_sounds(self):
         import shutil

@@ -226,7 +226,7 @@ use the command.
   turn it off, the command stays selected; same for echo and blanks;
   restart Mudlet, the settings were kept.
 
-### v0.18: Sounds play in Mudlet on Windows (built, waiting for NVDA test)
+### v0.18: Sounds play in Mudlet on Windows (confirmed with NVDA, 2026-12-08)
 Found while testing v0.17: no sound ever played. Mudlet on Windows uses
 Windows' own player, which plays .wav and .mp3 but not .ogg, and every
 soundpack sound is .ogg (Mudlet's other player, FFmpeg, didn't help).
@@ -238,6 +238,10 @@ soundpack sound is .ogg (Mudlet's other player, FFmpeg, didn't help).
 - Setting a folder of .ogg sounds on Windows says they can't play there,
   and suggests `mud sounds package`.
 - Volume 0 is silent (Mudlet played volume 0 sounds anyway).
+- Turning music down stops the old loop (stopped by tag, not key).
+- Stairs sound for any going up or down stairs line without its own sound,
+  such as "You head down the stairs." (`EXTRA_TRIGGERS` in build.py, run
+  last).
 - Checklist: install the new big package; `mud sounds package`; `mud test`
   beeps; walking and channels make sounds.
 

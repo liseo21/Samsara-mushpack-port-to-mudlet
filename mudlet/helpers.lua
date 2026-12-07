@@ -148,7 +148,9 @@ function inferno.startSound(id, file, looping, vol, fadein)
     volume = vol,
     loops = looping and -1 or 1,
     key = "inferno" .. id,
-    tag = looping and "inferno-loop" or "inferno",
+    -- Mudlet stops sounds by tag (it ignores key for sounds), so each
+    -- sound gets its own.
+    tag = "inferno" .. id,
     fadein = fadein,
   })
 end
@@ -283,10 +285,12 @@ end
 -- sounds, like footsteps, are left to finish.
 function ppi.stop(id)
   if id == 0 then
-    stopSounds({ tag = "inferno-loop" })
+    for loopId in pairs(inferno.loops) do
+      stopSounds({ tag = "inferno" .. loopId })
+    end
     inferno.loops = {}
   elseif id and id > 0 then
-    stopSounds({ key = "inferno" .. id })
+    stopSounds({ tag = "inferno" .. id })
     inferno.loops[id] = nil
   end
 end
@@ -300,7 +304,7 @@ function ppi.slideVol(vol, id, time)
     return
   end
   loop.vol = inferno.clampVolume(vol)
-  stopSounds({ key = "inferno" .. id })
+  stopSounds({ tag = "inferno" .. id })
   inferno.startSound(id, loop.file, true, loop.vol, tonumber(time))
 end
 
