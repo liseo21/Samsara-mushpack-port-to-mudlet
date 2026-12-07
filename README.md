@@ -24,7 +24,7 @@ The soundpack's sounds are in this project's `sounds` folder.
 
 1. **Build the package.** In this folder, run
    `py converter/build.py --with-sounds`. It makes
-   `build\InfernoMOO-with-sounds.mpackage` (about 176 MB), with the sounds
+   `build\InfernoMOO-with-sounds.mpackage` (about 370 MB), with the sounds
    inside, and the small `build\InfernoMOO.mpackage` without them (for
    people who keep the sounds in their own folder). Add `--sounds FOLDER`
    to take the sounds from another folder. The first build takes a minute
@@ -77,6 +77,7 @@ and a topic: `sounds`, `history`, `lines`, `review`, `speech`, `log`, `keys`, `a
 | `mud sounds package` | Forget the set folder and use the sounds inside the package |
 | `mud sounds missing` | List the soundpack's sounds that aren't in the folder |
 | `mud sounds standins on`, `mud sounds standins off` | Play close matches for missing sounds, or stay silent (off at first) |
+| `mud sounds even on`, `mud sounds even off` | Play every sound at about the same loudness, or at its own (off at first) |
 | `mud test` | Play a test beep |
 | `mud volume` | Say the general, music and ambience volumes |
 | `mud volume KIND N` | Set general, music or ambience (g, m, a) to N, 0 to 100 (remembered) |
@@ -105,7 +106,7 @@ New versions are published on this project's GitHub Releases page.
 `mud update install` downloads the newest one and reinstalls the package
 inside Mudlet, keeping your settings. It keeps your sounds too: they move
 to the `InfernoMOO-sounds` folder in the profile, since reinstalling
-deletes the package's own folder. It downloads the sounds (about 170 MB)
+deletes the package's own folder. It downloads the sounds (about 350 MB)
 only if you have none, or the release has new ones.
 
 | Key | Command | What it does |
@@ -126,15 +127,15 @@ the GitHub command `gh`, signed in.
 
 ## Music and ambience on or off
 Music and ambience each turn on and off on their own. `ss` turns both off.
-At first they come back in the next area, as in MUSHclient. Set one to stay
-off, and once you turn it off it stays off in every area, and after Mudlet
-restarts, until you turn it on.
+Once you turn one off it stays off in every area, and after Mudlet
+restarts, until you turn it on. To have it come back in the next area, as in
+MUSHclient, type `mud music stay off` (or `mud ambience stay off`).
 
 | Key | Command | What it does |
 |---|---|---|
 | Ctrl+Shift+M | `mud music toggle` | Music on or off |
 | | `mud music on`, `mud music off` | Turn music on or off |
-| | `mud music stay on`, `mud music stay off` | Music stays off in new areas, or comes back (off at first) |
+| | `mud music stay on`, `mud music stay off` | Music stays off in new areas (the first setting), or comes back |
 | | `mud music` | Say whether music is on, and whether it stays off |
 | Ctrl+Shift+A | `mud ambience toggle` | Ambience on or off |
 | | `mud ambience on`, `mud ambience off`, `mud ambience stay on`, `mud ambience stay off`, `mud ambience` | The same for ambience |
@@ -285,6 +286,7 @@ All kept between sessions:
 |---|---|
 | Sound folder | `mud sounds FOLDER`, or `mud sounds package` for the sounds inside the package |
 | Stand-ins for missing sounds | `mud sounds standins on`, `mud sounds standins off` (off at first) |
+| Even volume | `mud sounds even on`, `mud sounds even off` (off at first) |
 | Volumes | `mud volume`, or F5, F6, F7 |
 | Spoken times in channel history | `mud history timestamps`, or Alt+Shift+T |
 | Game text speech | `tts`, or Ctrl+Shift+F12 (Mudlet's own setting) |
@@ -292,8 +294,8 @@ All kept between sessions:
 | Substitutions | `mud subst on`, `mud subst off` (off at first), and those you add |
 | Stop speech when you press Enter | `mud interrupt on`, `mud interrupt off`, or Ctrl+Alt+Enter (off at first) |
 | Save lines with no sound | `mud quiet on`, `mud quiet off` (off at first) |
-| Music stays off once turned off | `mud music stay on`, `mud music stay off` (off at first) |
-| Ambience stays off once turned off | `mud ambience stay on`, `mud ambience stay off` (off at first) |
+| Music stays off once turned off | `mud music stay on`, `mud music stay off` (on at first) |
+| Ambience stays off once turned off | `mud ambience stay on`, `mud ambience stay off` (on at first) |
 | Check for updates when Mudlet opens | `mud update auto on`, `mud update auto off` (off at first) |
 | Speech while you're in another window | `mud background channels`, `mud background all`, `mud background off` (off at first) |
 | Clear the input line after each command | `mud clear on`, `mud clear off`; `mud clear` says which (Mudlet's own setting; off keeps your command, selected) |
@@ -305,8 +307,19 @@ All kept between sessions:
 - 29 sounds the soundpack asks for were already missing in MUSHclient,
   and are missing from the original soundpack on GitHub too. They are
   skipped quietly. `mud sounds missing` lists them, and
-  `mud sounds standins on` plays a close match for 15 of them (for
-  example the normal stairs sound for stairs in a hall).
+  `mud sounds standins on` plays a close match for all but one (drinking):
+  a sound already in the soundpack, or one of the free (CC0) sounds in
+  `sounds/extra`, trimmed short and levelled. `sounds/extra/SOURCES.txt`
+  says where each came from; `py tools/prepare_extra.py` remakes them
+  from the downloads in `new sounds\downloads`.
+
+## Even volume
+The soundpack's sounds were recorded at very different volumes: footsteps
+are almost silent and some guns very loud. The package with sounds also
+has a levelled copy of every sound (in `sounds/even`), made when it's
+built. `mud sounds even on` plays those, so everything is about as loud
+as everything else; your volume keys still work as before.
+`mud sounds even off` goes back to each sound's own volume.
 
 ## For developers
 - `mudlet/helpers.lua`: the Lua that runs in Mudlet (sounds, settings,

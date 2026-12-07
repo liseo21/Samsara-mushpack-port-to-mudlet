@@ -1,0 +1,17 @@
+Extra sounds for the InfernoMOO soundpack, played as stand-ins for
+missing sounds. Made by tools/prepare_extra.py (trimmed, shortened,
+levelled). BigSoundBank sounds are CC0 (public domain).
+
+ooc.ogg: https://bigsoundbank.com/notification-lasomarie-1-s2059.html
+swing.ogg: https://bigsoundbank.com/sword-through-the-air-s0128.html
+flail.ogg: https://bigsoundbank.com/whoosh-5-s1797.html
+whoosh.ogg: https://bigsoundbank.com/whoosh-3-s1795.html
+alarm.ogg: https://bigsoundbank.com/buzzer-4-s1586.html
+weapon_ready.ogg: https://bigsoundbank.com/pistol-cocking-2-s1985.html
+robot_fall.ogg: https://bigsoundbank.com/falling-sheet-steel-bar-2-s1772.html
+connected.ogg: https://bigsoundbank.com/microwave-bell-s1631.html
+payment.ogg: https://bigsoundbank.com/beep-of-a-cash-register-2-s3527.html
+acid.ogg: https://bigsoundbank.com/man-vomiting-2-s2497.html
+creature_power.ogg: https://bigsoundbank.com/zombie-6-s2111.html
+cackle.ogg: https://bigsoundbank.com/delirious-laughter-7-s2097.html
+shrapnel.ogg: the soundpack's own combat/gore - flesh and bone crunch wet - hard - 4.ogg

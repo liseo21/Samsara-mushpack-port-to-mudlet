@@ -95,13 +95,35 @@ class BuildTests(unittest.TestCase):
             "You make your way up the staircase.": "steps/stairs.ogg",
             "You head down the twisting concrete stairs to the train station.":
                 "steps/stairs spooky.ogg",
+            # Your own corp chat message, and other people's.
+            '[ BOTA ]: You say, "hi there"': "com/corp.ogg",
+            '[ BOTA ]: You ask, "anyone on?"': "com/corp.ogg",
+            '[ BOTA ]: Bob says, "hi"': "com/corp.ogg",
+            # Your own messages on the corp rank channels.
+            '[ BOTA ] [s]: You say, "hi"': "com/shopkeep.ogg",
+            '[ Black Hand ] [m]: You ask, "ok?"': "com/manager.ogg",
+            '[ BOTA ] [h]: You exclaim, "yes!"': "com/holder.ogg",
+            '[ BOTA ] [b]: You say, "vote"': "com/board.ogg",
+            '[ BOTA ] [b]: Bob says, "vote"': "com/board.ogg",
+            # Corp deaths, for any corp name.
+            "[ BOTA ]: Bob was killed by a rat in the sewers.": "com/corp_death.ogg",
+            "[ Black Hand ]: Bob was killed by a rat in the sewers.":
+                "com/corp_death.ogg",
+            "[ Red-Dawn ]: Bob was killed by a rat in the sewers.":
+                "com/corp_death.ogg",
         }.items():
             self.assertEqual(first_sound(line), sound, line)
         for line in ("You head up through the gate into the yard.",
                      "Bob heads down the stairs.", "You look at the stairs."):
             self.assertFalse(re.search(stairs_regex, line), line)
         # Every extra trigger's sound is one the soundpack has.
-        for _line, _seq, code in build.EXTRA_TRIGGERS:
+        # Every trigger fix still finds its trigger in the soundpack.
+        source = {t.match for t in build.convert.read_triggers(
+            build.convert.read_plugin(build.SOURCE_PLUGIN))}
+        for old, new in build.TRIGGER_FIXES.items():
+            self.assertIn(old, source)
+            self.assertIn(new, [p for p, _s in patterns])
+        for _line, _seq, code, _group in build.EXTRA_TRIGGERS:
             for name in re.findall(r'path\.\."([^"]+)"', code):
                 if build.SOUNDS.exists():
                     self.assertTrue((build.SOUNDS / name).exists(), name)
@@ -406,7 +428,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn('"/InfernoMOO/sounds/"', code)
         # A set folder comes first, then the package's sounds, then the
         # sounds kept by the updater.
-        update = code.split("function inferno.updatePath()", 1)[1].split("\nend", 1)[0]
+        update = code.split("function inferno.soundBase()", 1)[1].split("\nend", 1)[0]
         self.assertLess(update.index("settings.soundFolder"),
                         update.index("inferno.packageSounds"))
         self.assertLess(update.index("inferno.packageSounds"),
@@ -512,11 +534,16 @@ class BuildTests(unittest.TestCase):
         self.assertIn("inferno.loopsOff[kind]", play)
         slide = code.split("function ppi.slideVol(", 1)[1].split("\nend", 1)[0]
         self.assertLess(slide.index("inferno.loopsOff[loop.kind]"), slide.index("startSound"))
-        # A new area brings them back unless set to stay off (off at first).
+        # Once off, they stay off in new areas and after a restart, unless
+        # set to come back ("stay off"; v0.24).
+        stays = code.split("function inferno.stays(", 1)[1].split("\nend", 1)[0]
+        self.assertIn('inferno.settings[kind .. "Stays"] ~= false', stays)
         stop = code.split("function ppi.stop(", 1)[1].split("\nend", 1)[0]
-        self.assertIn('if not inferno.settings[kind .. "Stays"] then', stop)
+        self.assertIn("if not inferno.stays(kind) then", stop)
         load = code.split("function inferno.loadSettings(", 1)[1].split("\nend", 1)[0]
-        self.assertIn('inferno.settings[kind .. "Stays"] == true', load)
+        self.assertIn("inferno.stays(kind)", load)
+        self.assertNotIn('settings[kind .. "Stays"] then', code)
+        self.assertNotIn('settings[kind .. "Stays"] == true', code)
 
     @unittest.skipUnless(sys.platform == "win32", "needs Windows PowerShell")
     def test_helper_script_parses(self):
@@ -562,6 +589,8 @@ class BuildTests(unittest.TestCase):
                                  ["InfernoMOO.xml", "config.lua",
                                   "helper/nvdaControllerClient32.dll",
                                   "helper/speak.ps1",
+                                  "sounds/even/general/beep.mp3",
+                                  "sounds/even/general/chime.wav",
                                   "sounds/general/beep.mp3",
                                   "sounds/general/chime.wav",
                                   "sounds/sounds_version.txt"])
@@ -579,6 +608,71 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(build.main(["--with-sounds", "--sounds",
                                          str(Path(tmp) / "nowhere")]), 1)
 
+    @unittest.skipUnless(importlib.util.find_spec("soundfile")
+                         and importlib.util.find_spec("numpy"), "needs soundfile")
+    def test_even_volume_levels_sounds(self):
+        import numpy as np
+        import soundfile
+        rate = 22050
+        t = np.arange(rate) / rate
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "src"
+            src.mkdir()
+            # A very quiet tone and a loud one.
+            for name, amp in (("quiet.wav", 0.003), ("loud.wav", 0.9)):
+                soundfile.write(str(src / name), amp * np.sin(2 * np.pi * 440 * t), rate)
+            levels = {}
+            for name in ("quiet.wav", "loud.wav"):
+                out, inside = build.even_copy(src / name, "sounds/" + name, Path(tmp) / "c")
+                self.assertEqual(inside, "sounds/even/" + name)
+                data, r = soundfile.read(str(out))
+                levels[name] = build.loudness_db(data, r)
+                self.assertLessEqual(build.peak_db(data), build.EVEN_PEAK_DB + 0.1)
+            # Both end up near the target, within a dB or so.
+            for name, level in levels.items():
+                self.assertAlmostEqual(level, build.EVEN_TARGET_DB, delta=1.5, msg=name)
+
+    def test_even_volume_setting_wired(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        self.assertIn('inferno.evenCommand(lower:match("^even%s*(.-)%s*$"))', code)
+        for words in ("mud sounds even on", "mud sounds even off"):
+            self.assertIn(words, "\n".join(self.help_topic(help_block, "sounds")))
+        self.assertIn("mud sounds even on", "\n".join(self.help_topic(help_block, "settings")))
+        # Off unless turned on; uses the even/ copies only when they're there.
+        update = code.split("function inferno.updatePath()", 1)[1].split("\nend", 1)[0]
+        self.assertIn('inferno.settings.evenVolume and inferno.folderExists(base .. "even/")',
+                      update)
+        command = code.split("function inferno.evenCommand(", 1)[1].split("\nend\n", 1)[0]
+        for word in ('"on"', '"off"', 'word == ""'):
+            self.assertIn(word, command)
+        # Playing music and ambience move to the other copies.
+        self.assertIn("loop.file = moved", command)
+
+    def test_extra_sounds(self):
+        import re
+        code = build.HELPERS.read_text(encoding="utf-8")
+        table = code.split("inferno.builtStandins = {", 1)[1].split("\n}", 1)[0]
+        pairs = re.findall(r'\["([^"]+)"\] = "([^"]+)"', table)
+        self.assertGreaterEqual(len(pairs), 7)
+        self.assertIn("or inferno.builtStandins[name]", code)
+        listing = self.script("sound list")
+        extra = build.SOUNDS / "extra"
+        used = set(re.findall(r'"(extra/[^"]+)"', code))
+        if build.SOUNDS.exists():
+            for missing, instead in pairs:
+                self.assertFalse((build.SOUNDS / missing).exists(), missing)
+                self.assertTrue((build.SOUNDS / instead).exists(), instead)
+                self.assertNotIn(f"[[{missing}]]", listing)
+            # Every extra sound is used, short, and says where it came from.
+            sources = (extra / "SOURCES.txt").read_text(encoding="utf-8")
+            for f in extra.glob("*.ogg"):
+                self.assertIn(f"extra/{f.name}", used, f.name)
+                self.assertIn(f.name + ":", sources)
+        tool = (build.ROOT / "tools" / "prepare_extra.py").read_text(encoding="utf-8")
+        for longest in re.findall(r'\.ogg"?,\s*([\d.]+),', tool):
+            self.assertLessEqual(float(longest), 3.0)
+
     def test_sounds_zip(self):
         with tempfile.TemporaryDirectory() as tmp:
             sounds = Path(tmp) / "Inferno"
@@ -589,7 +683,8 @@ class BuildTests(unittest.TestCase):
             with zipfile.ZipFile(out) as z:
                 # Unpacked straight into the kept sounds folder.
                 self.assertEqual(sorted(z.namelist()),
-                                 ["general/chime.wav", "sounds_version.txt"])
+                                 ["even/general/chime.wav", "general/chime.wav",
+                                  "sounds_version.txt"])
 
     def test_version_file(self):
         text = build.version_text()
@@ -641,7 +736,7 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(positions, sorted(positions))
         self.assertEqual(build.PACKAGE, "InfernoMOO")
         # The kept sounds are used when the package's own aren't there.
-        update_path = code.split("function inferno.updatePath()", 1)[1].split("\nend", 1)[0]
+        update_path = code.split("function inferno.soundBase()", 1)[1].split("\nend", 1)[0]
         self.assertLess(update_path.index("inferno.packageSounds"),
                         update_path.index("inferno.keptSounds"))
         self.assertIn('"/InfernoMOO-sounds/"', code)

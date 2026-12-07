@@ -1,5 +1,61 @@
 # Changelog
 
+## v0.24: Music and ambience stay off (confirmed with NVDA, 2026-12-08)
+- Ctrl+Shift+M, Ctrl+Shift+A, `ss`, `mud music off` and `mud ambience off`
+  now keep the sound off in every area and after Mudlet restarts, until you
+  turn it on again. `mud music stay off` (or `mud ambience stay off`) brings
+  back the old way, where it comes back in the next area.
+
+### NVDA checklist
+1. Run `py converter/build.py --with-sounds`. Remove InfernoMOO and
+   install `build\InfernoMOO-with-sounds.mpackage`. NVDA reads "InfernoMOO
+   soundpack 0.24 loaded".
+2. Turn music volume up (F7 to music, then F6). Press Ctrl+Shift+M: NVDA
+   says music is off until you turn it on. Walk to another area: no music.
+3. Press Ctrl+Shift+M again: music comes back.
+4. Type `mud music stay off`, press Ctrl+Shift+M, and walk to another
+   area: music comes back. Type `mud music stay on` to keep it off again.
+5. Press Ctrl+Shift+A and walk about: ambience stays off too.
+
+## v0.23: Missing sounds found, and even volume (confirmed with NVDA, 2026-12-08)
+- Stand-ins for the rest of the missing sounds (all but drinking): free
+  public-domain (CC0) sounds from BigSoundBank for the OOC channel,
+  connecting, payments, a flashing alarm light, swings and whooshes, a
+  monster readying a weapon, a robot falling, toxic puke, and monster
+  power-ups and cackles; plus the soundpack's own stab, flesh crunch and
+  female grunt for three more. Each is trimmed short (at most 2.5 s) and
+  levelled to match the rest. They play with `mud sounds standins on`, as
+  before.
+- New setting, off at first: `mud sounds even on` plays a levelled copy of
+  every sound, so footsteps aren't near silent and guns aren't too loud.
+  `mud sounds even off` goes back. Music and ambience switch over at once.
+- The package with sounds is now about 370 MB, since it carries both
+  copies. `mud update install` downloads the new sounds once.
+- Fix: sending a corp chat message (`[ BOTA ]: You say, ...`) now plays the
+  corp sound and goes in the history, as other people's messages did. The
+  same for your own messages on the corp rank channels (shopkeep, manager,
+  holder, board), each with its channel's sound.
+- Fix: the corp death sound now plays for corp names with spaces or dashes,
+  not just one-word names.
+
+### NVDA checklist
+1. Run `py converter/build.py --with-sounds`. Remove InfernoMOO and
+   install `build\InfernoMOO-with-sounds.mpackage`. NVDA reads "InfernoMOO
+   soundpack 0.23 loaded".
+2. Type `mud sounds even`: NVDA says it's off.
+3. Walk about with even volume off, then type `mud sounds even on`. NVDA
+   says it's on, and the music and ambience carry on. Walk again:
+   footsteps are easier to hear, and loud sounds like doors and guns are
+   gentler.
+4. Turn the volume up and down with F5, F6, F7: it still works.
+5. Type `mud sounds standins on`, then `mud sounds missing`: only one sound
+   (player/drink) has no stand-in.
+6. When you can, hear some of the new sounds in the game: the OOC
+   channel, connecting, paying for something, a swing that misses.
+7. Type `mud sounds even off`: sounds go back to their own volumes.
+   `mud help sounds` lists the even commands.
+8. Send a corp chat message with `c hello`: the corp sound plays.
+
 ## v0.22: Updater (confirmed with NVDA, 2026-12-08)
 - `mud update` (Ctrl+Shift+Alt+U) checks this project's GitHub Releases
   page for a newer version. `mud update install` downloads the newest one

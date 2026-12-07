@@ -40,9 +40,10 @@ function inferno.loadSettings()
     end
   end
   inferno.updatePath()
-  -- Music or ambience stays off after a restart only when set to stay off.
+  -- Music or ambience you turned off stays off after a restart (unless
+  -- set to come back: "mud music stay off").
   for _, kind in ipairs({ "music", "ambience" }) do
-    inferno.loopsOff[kind] = inferno.settings[kind .. "Stays"] == true
+    inferno.loopsOff[kind] = inferno.stays(kind)
       and inferno.settings[kind .. "Off"] == true
   end
 end
@@ -76,15 +77,66 @@ end
 
 -- The soundpack builds sound names as path .. "general/beep.ogg". A sound
 -- folder you set comes first; with none, the package's own sounds.
-function inferno.updatePath()
+function inferno.soundBase()
   if inferno.settings.soundFolder ~= "" then
-    path = inferno.settings.soundFolder
+    return inferno.settings.soundFolder
   elseif inferno.folderExists(inferno.packageSounds) then
-    path = inferno.packageSounds
+    return inferno.packageSounds
   elseif inferno.folderExists(inferno.keptSounds) then
-    path = inferno.keptSounds
+    return inferno.keptSounds
+  end
+  return ""
+end
+
+-- With even volume on ("mud sounds even on", off at first), the levelled
+-- copies in the folder's even/ part play instead, if it has them.
+function inferno.updatePath()
+  local base = inferno.soundBase()
+  if base ~= "" and inferno.settings.evenVolume and inferno.folderExists(base .. "even/") then
+    path = base .. "even/"
   else
-    path = ""
+    path = base
+  end
+end
+
+-- "mud sounds even on" / "off": switch, and move playing music and
+-- ambience over to the other copies.
+function inferno.evenCommand(word)
+  local base = inferno.soundBase()
+  local has = base ~= "" and inferno.folderExists(base .. "even/")
+  if word == "" then
+    inferno.say("Even volume is " .. (inferno.settings.evenVolume and "on" or "off") .. "."
+      .. (has and "" or " These sounds have no even-volume copies."))
+    return
+  elseif word ~= "on" and word ~= "off" then
+    inferno.say("Type: mud sounds even on, or mud sounds even off")
+    return
+  end
+  inferno.settings.evenVolume = (word == "on")
+  inferno.saveSettings()
+  local old = path
+  inferno.updatePath()
+  if old ~= path and old ~= "" then
+    for loopId, loop in pairs(inferno.loops) do
+      if loop.file:sub(1, #old) == old then
+        local moved = path .. loop.file:sub(#old + 1)
+        if io.exists(moved) then
+          loop.file = moved
+          stopSounds({ tag = "inferno" .. loopId })
+          if not inferno.loopsOff[loop.kind] then
+            inferno.startSound(loopId, loop.file, true, loop.vol)
+          end
+        end
+      end
+    end
+  end
+  if word == "off" then
+    inferno.say("Even volume off: sounds play at their own volumes.")
+  elseif has then
+    inferno.say("Even volume on: all sounds play at about the same loudness.")
+  else
+    inferno.say("Even volume is on, but these sounds have no even-volume copies. "
+      .. "Type mud update install, or install the package with sounds.")
   end
 end
 
@@ -214,7 +266,7 @@ end
 ------------------------------------------------------------------
 -- Missing sounds
 -- 29 sounds the soundpack names were never in it (nor in the original on
--- GitHub). With stand-ins on ("mud sounds standins on", off at first), a
+-- GitHub); all but one (player/drink) now have stand-ins. With stand-ins on ("mud sounds standins on", off at first), a
 -- close match from the folder plays instead of silence.
 ------------------------------------------------------------------
 inferno.standins = {
@@ -233,6 +285,33 @@ inferno.standins = {
   ["combat/swings/chlunge.ogg"] = "combat/swings/lunge.ogg",
   ["combat/swings/snap.ogg"] = "combat/snap.ogg",
   ["craft/dig/debris.ogg"] = "craft/dig/1.ogg",
+  -- v0.23: free (CC0) sounds found for the rest, trimmed and levelled, in
+  -- extra/ (see extra/SOURCES.txt); and two more from the soundpack.
+  ["npcs/her/gruntsspecial 2.ogg"] = "npcs/her/grunts/special2.ogg", -- a typo
+  ["npcs/attacks/3.ogg"] = "damage/stab.ogg",
+  ["npcs/attacks/1.ogg"] = "extra/weapon_ready.ogg",
+  ["com/ooc.ogg"] = "extra/ooc.ogg",
+  ["combat/spray1.ogg"] = "extra/shrapnel.ogg",
+  ["combat/swings/4.ogg"] = "extra/swing.ogg",
+  ["combat/swings/flail.ogg"] = "extra/flail.ogg",
+  ["combat/swings/whoosh.ogg"] = "extra/whoosh.ogg",
+  ["obj/camflash.ogg"] = "extra/alarm.ogg",
+  ["physics/robo fall.ogg"] = "extra/robot_fall.ogg",
+  ["player/charcheck.ogg"] = "extra/connected.ogg",
+  ["player/transfer.ogg"] = "extra/payment.ogg",
+  ["skills/acid.ogg"] = "extra/acid.ogg",
+}
+
+-- Stand-ins for sound names the soundpack builds while playing (from the
+-- monster's pronoun), so they aren't in the sound list.
+inferno.builtStandins = {
+  ["npcs/her/cackle.ogg"] = "npcs/her/laugh.ogg",
+  ["npcs/him/cackle.ogg"] = "npcs/him/laugh.ogg",
+  ["npcs/his/cackle.ogg"] = "npcs/his/laugh.ogg",
+  ["npcs/it/cackle.ogg"] = "extra/cackle.ogg",
+  ["npcs/its/cackle.ogg"] = "extra/cackle.ogg",
+  ["npcs/it/power.ogg"] = "extra/creature_power.ogg",
+  ["npcs/its/power.ogg"] = "extra/creature_power.ogg",
 }
 
 -- The sound to play instead of a missing one, or nil.
@@ -243,7 +322,8 @@ function inferno.standIn(file)
   if file:sub(1, #path) ~= path then
     return nil
   end
-  local instead = inferno.standins[file:sub(#path + 1)]
+  local name = file:sub(#path + 1)
+  local instead = inferno.standins[name] or inferno.builtStandins[name]
   if instead then
     return inferno.soundFile(path .. instead)
   end
@@ -309,10 +389,10 @@ function ppi.stop(id)
       stopSounds({ tag = "inferno" .. loopId })
     end
     inferno.loops = {}
-    -- A new area: music and ambience come back, unless that kind is set
-    -- to stay off ("mud music stay on", "mud ambience stay on").
+    -- A new area: music and ambience you turned off stay off, unless set
+    -- to come back ("mud music stay off", "mud ambience stay off").
     for kind in pairs(inferno.loopsOff) do
-      if not inferno.settings[kind .. "Stays"] then
+      if not inferno.stays(kind) then
         inferno.loopsOff[kind] = false
       end
     end
@@ -342,11 +422,17 @@ end
 -- Music and ambience on or off, each on its own
 -- ("mud music", Ctrl+Shift+M; "mud ambience", Ctrl+Shift+A; "ss" both).
 -- Turning one off keeps its loops remembered, so it can start again.
--- With "mud music stay on" (off at first) music stays off in new areas
--- and after Mudlet restarts, until you turn it on; ambience the same.
+-- Once off, music stays off in new areas and after Mudlet restarts, until
+-- you turn it on; ambience the same. "mud music stay off" goes back to the
+-- MUSHclient way, where it comes back in the next area.
 ------------------------------------------------------------------
 inferno.loopsOff = inferno.loopsOff or { music = false, ambience = false }
 inferno.loopKeys = { music = "Ctrl+Shift+M", ambience = "Ctrl+Shift+A" }
+
+-- Whether this kind stays off once turned off: yes, unless set to come back.
+function inferno.stays(kind)
+  return inferno.settings[kind .. "Stays"] ~= false
+end
 
 -- Ambience files are in music/am/; other loops are music.
 function inferno.loopKind(file)
@@ -370,7 +456,7 @@ function inferno.loopOff(kind)
   inferno.loopsOff[kind] = true
   inferno.settings[kind .. "Off"] = true
   inferno.saveSettings()
-  if inferno.settings[kind .. "Stays"] then
+  if inferno.stays(kind) then
     return capital(kind) .. " off until you turn it on (mud " .. kind .. " on, or "
       .. inferno.loopKeys[kind] .. ")."
   end
@@ -397,7 +483,7 @@ end
 -- "mud music ..." and "mud ambience ...".
 function inferno.loopCommand(kind, rest)
   local word = rest:lower()
-  local stays = inferno.settings[kind .. "Stays"] and "on" or "off"
+  local stays = inferno.stays(kind) and "on" or "off"
   if word == "" then
     inferno.say(capital(kind) .. " is " .. (inferno.loopsOff[kind] and "off" or "on")
       .. ". Staying off in new areas is " .. stays .. ".")
@@ -519,6 +605,8 @@ Sounds and volume:
   mud sounds FOLDER   set the sound folder
   mud sounds package  use the sounds that came with the package (if it has them)
   mud sounds missing  list the soundpack's sounds that aren't in the folder
+  mud sounds even on, mud sounds even off   play every sound at about the
+                          same loudness, or at its own (off at first)
   mud sounds standins on, mud sounds standins off   play close matches for
                           missing sounds, or stay silent (off at first)
   mud quiet on        save game lines no sound played for, once each, to
@@ -532,8 +620,9 @@ Sounds and volume:
   mud music on        turn music on again
   mud music toggle    music on or off (Ctrl+Shift+M)
   mud music stay on   once off, music stays off in new areas and after
-                          Mudlet restarts, until you turn it on (off at first)
-  mud music stay off  music comes back in the next area (the first setting)
+                          Mudlet restarts, until you turn it on (the first
+                          setting)
+  mud music stay off  music you stop comes back in the next area
   mud ambience ...    the same for ambience: mud ambience, on, off,
                           toggle (Ctrl+Shift+A), stay on, stay off
   ss                  music and ambience both off
@@ -645,12 +734,13 @@ Aliases (soundpack aliases):
 
 Settings (all kept between sessions):
   Sound folder            mud sounds FOLDER, or mud sounds package
+  Even volume             mud sounds even on, mud sounds even off (off at first)
   Stand-in sounds         mud sounds standins on, mud sounds standins off
                           (off at first)
   Save quiet lines        mud quiet on, mud quiet off (off at first)
-  Music stays off         mud music stay on, mud music stay off (off at first)
+  Music stays off         mud music stay on, mud music stay off (on at first)
   Ambience stays off      mud ambience stay on, mud ambience stay off
-                          (off at first)
+                          (on at first)
   Check for updates       mud update auto on, mud update auto off
                           (off at first)
   Volumes                 mud volume, or F5, F6, F7
@@ -726,6 +816,8 @@ function inferno.command(args)
       inferno.usePackageSounds()
     elseif lower == "missing" then
       inferno.missingCommand()
+    elseif lower:match("^even") then
+      inferno.evenCommand(lower:match("^even%s*(.-)%s*$"))
     elseif lower:match("^standins") then
       inferno.standinsCommand(lower:match("^standins%s*(.-)%s*$"))
     else

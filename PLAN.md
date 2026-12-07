@@ -328,6 +328,32 @@ So new versions install from inside Mudlet instead of by hand.
   loaded; settings are kept; with auto on, reopening Mudlet says an update
   is ready.
 
+
+### v0.23: Missing sounds found, and even volume (confirmed with NVDA, 2026-12-08)
+- Free CC0 sounds from BigSoundBank (downloads in `new sounds\downloads`,
+  not in git) for 12 missing sounds; Kenney's CC0 packs were wanted too,
+  but its site refuses downloads from scripts and the browser. The
+  soundpack's own stab, flesh crunch and grunt cover three more. Only
+  player/drink is left (no clear gulp found).
+- `tools\prepare_extra.py` trims silence, cuts each to at most 2.5 s with
+  a fade, levels it, and writes `sounds/extra` and its SOURCES.txt.
+- Stand-ins for names built while playing (monster cackles and power-ups)
+  are in their own table, since they aren't in the sound list.
+- Even volume: the build makes a levelled copy of each sound under
+  `sounds/even` (loud part at -20 dB, peaks kept under -1 dB). Most sounds
+  went from a 15 dB spread to 4 dB. Setting `mud sounds even on`, off at
+  first. SOUNDS_VERSION is 2, so the updater fetches the new sounds.
+- Checklist: even on and off, music carries on, volume keys work, only
+  drink is missing with stand-ins on, new sounds heard in play.
+### v0.24: Music and ambience stay off (confirmed with NVDA, 2026-12-08)
+Found while playing: the music key only stopped music until the next area.
+- Staying off is now the first setting: once turned off (key, command or
+  `ss`), music or ambience stays off in new areas and after a restart.
+  `mud music stay off` / `mud ambience stay off` bring back the old way.
+- Checklist: the key keeps music off across areas; pressing it again brings
+  it back; stay off makes it come back in the next area.
+
+
 ## Setup found
 - Mudlet 4.19.0 is installed at
   `%LOCALAPPDATA%\Mudlet_64_\app-4.19.0\Mudlet.exe`.

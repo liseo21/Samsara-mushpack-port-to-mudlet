@@ -22,11 +22,11 @@ from xml.etree import ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import convert  # noqa: E402
 
-VERSION = "0.22"
+VERSION = "0.24"
 PACKAGE = "InfernoMOO"
 # Count this up whenever the sounds change, so "mud update install"
 # downloads them again. Releases with the same number share one sounds file.
-SOUNDS_VERSION = 1
+SOUNDS_VERSION = 2
 # Where releases are published (tools/release.py) and the updater looks.
 REPO = "liseo21/Samsara-mushpack-port-to-mudlet"
 
@@ -246,21 +246,61 @@ def sound_list_lua():
 # with a higher sequence run later, and only if no earlier trigger took the
 # line, so a catch-all at 1000 never doubles a sound the soundpack has.
 STAIRS = 'ppi.play(path.."steps/stairs.ogg",0,0,Gv)'
+CORP_SENT = ('ppi.play(path.."com/corp.ogg",0,0,Gv)\n'
+             'Execute("history_add all=[%1] You: %3")\n'
+             'Execute("history_add %1=You: %3")')
 EXTRA_TRIGGERS = [
     # Any going up or down stairs without its own sound, for example
     # "You head down the stairs." (the soundpack only had "up").
     (r"^You (?:head|climb|go|walk|step|run|hurry|make your way|start)\b"
      r".*\b(?:up|down)\b.*\b(?:stairs?|staircase|stairway|stairwell|steps)\b",
-     1000, STAIRS),
+     1000, STAIRS, "moves"),
+    # Your own corp chat message, like '[ BOTA ]: You say, "hi"'. The
+    # soundpack only had a sound for other people's ("Bob says").
+    (r'^\[ (.+?) \]: You (say|ask|exclaim)\b(?:, "(.*)")?',
+     900, CORP_SENT, "com"),
+]
+# Your own message on a corp rank channel, like '[ BOTA ] [s]: You say,
+# "hi"': (letter, sound, history name), as for other people's messages.
+RANK_CHANNELS = [
+    ("s", "shopkeep", "shopkeeps"),
+    ("m", "manager", "managers"),
+    ("h", "holder", "holders"),
+    ("b", "board", "board"),
+]
+EXTRA_TRIGGERS += [
+    (r'^\[ (.+?) \] \[' + letter + r'\]: You (say|ask|exclaim)\b(?:, "(.*)")?',
+     900,
+     f'ppi.play(path.."com/{sound}.ogg",0,0,Gv)\n'
+     f'Execute("history_add all=[{history}] You: %3")\n'
+     f'Execute("history_add {history}=You: %3")',
+     "com")
+    for letter, sound, history in RANK_CHANNELS
 ]
 
 
 def extra_triggers(start):
     return [convert.Trigger(match=regex, regexp=True, ignore_case=False,
                             enabled=True, sequence=sequence, order=start + i,
-                            group="moves", send_to="12", send=code,
+                            group=group, send_to="12", send=code,
                             omit=False, keep_evaluating=False)
-            for i, (regex, sequence, code) in enumerate(EXTRA_TRIGGERS)]
+            for i, (regex, sequence, code, group) in enumerate(EXTRA_TRIGGERS)]
+
+
+# Soundpack trigger patterns changed here, so the original file stays as it
+# was: {original match: new match}.
+TRIGGER_FIXES = {
+    # Corp deaths ("[ Black Hand ]: Bob was killed by ..."): the soundpack
+    # only matched one-word corp names.
+    r"^\[\s*\w+\s*\]: (\w+ was killed by .* in .*\.)$":
+        r"^\[\s*[^\]]+?\s*\]: (\w+ was killed by .* in .*\.)$",
+}
+
+
+def fix_triggers(triggers):
+    for t in triggers:
+        t.match = TRIGGER_FIXES.get(t.match, t.match)
+    return triggers
 
 
 # Soundpack aliases that run the soundpack's own code instead. "ss"
@@ -274,7 +314,7 @@ ALIAS_SCRIPTS = {
 def make_package_xml():
     helpers = HELPERS.read_text(encoding="utf-8").replace("@VERSION@", VERSION)
     plugin = convert.read_plugin(SOURCE_PLUGIN)
-    triggers = convert.read_triggers(plugin)
+    triggers = fix_triggers(convert.read_triggers(plugin))
     triggers += extra_triggers(len(triggers))
     triggers.sort(key=lambda t: (t.sequence, t.order))
     main_script = convert.read_main_script(plugin)
@@ -362,8 +402,11 @@ def build(out_dir=BUILD, sounds=None):
         if sounds:
             # Sounds are already squeezed; storing them is faster.
             for f, inside in sound_files(sounds):
-                f, inside = playable(f, inside, out_dir / "mp3")
-                z.write(f, inside, compress_type=zipfile.ZIP_STORED)
+                played, name = playable(f, inside, out_dir / "mp3")
+                z.write(played, name, compress_type=zipfile.ZIP_STORED)
+                # The same sound levelled, for "mud sounds even on".
+                even, name = even_copy(f, inside, out_dir / "mp3")
+                z.write(even, name, compress_type=zipfile.ZIP_STORED)
             z.writestr("sounds/sounds_version.txt", f"{SOUNDS_VERSION}\n")
     return target
 
@@ -385,8 +428,10 @@ def build_sounds_zip(sounds, out_dir=BUILD):
     target = out_dir / sounds_zip_name()
     with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED) as z:
         for f, inside in sound_files(sounds):
-            f, inside = playable(f, inside, out_dir / "mp3")
-            z.write(f, inside[len("sounds/"):])
+            played, name = playable(f, inside, out_dir / "mp3")
+            z.write(played, name[len("sounds/"):])
+            even, name = even_copy(f, inside, out_dir / "mp3")
+            z.write(even, name[len("sounds/"):])
         z.writestr("sounds_version.txt", f"{SOUNDS_VERSION}\n")
     return target
 
@@ -398,6 +443,15 @@ def version_text():
     return f"version={VERSION}\nsounds={SOUNDS_VERSION}\nsoundsurl={url}\n"
 
 
+def _soundfile():
+    try:
+        import soundfile
+    except ImportError:
+        sys.exit("Converting the sounds to .mp3 needs soundfile: "
+                 "py -m pip install --user soundfile")
+    return soundfile
+
+
 def playable(f, inside, cache):
     """Mudlet on Windows can't play .ogg, so give an .mp3 copy instead,
     made once and kept in cache. The soundpack plays the .mp3 when it's
@@ -407,15 +461,65 @@ def playable(f, inside, cache):
     inside = inside[:-4] + ".mp3"
     mp3 = cache / inside
     if not mp3.exists() or mp3.stat().st_mtime < f.stat().st_mtime:
-        try:
-            import soundfile
-        except ImportError:
-            sys.exit("Converting the sounds to .mp3 needs soundfile: "
-                     "py -m pip install --user soundfile")
+        soundfile = _soundfile()
         mp3.parent.mkdir(parents=True, exist_ok=True)
         data, rate = soundfile.read(str(f))
         soundfile.write(str(mp3), data, rate, format="MP3")
     return mp3, inside
+
+
+# Even volume ("mud sounds even on"): every sound is levelled so its loud
+# part is about this loud (dB below full scale), without its peak going
+# over EVEN_PEAK_DB. The middle of the soundpack's sounds is about -20.
+EVEN_TARGET_DB = -20.0
+EVEN_PEAK_DB = -1.0
+
+
+def loudness_db(data, rate):
+    """How loud a sound is: the average level of its loudest 30%, in 50 ms
+    pieces, so silence before or after doesn't count."""
+    import numpy as np
+    mono = data.mean(axis=1) if data.ndim > 1 else data
+    win = max(1, int(rate * 0.05))
+    pieces = len(mono) // win
+    if pieces == 0:
+        levels = np.array([np.sqrt(np.mean(mono ** 2))]) if len(mono) else np.array([0.0])
+    else:
+        levels = np.sqrt(np.mean(mono[: pieces * win].reshape(pieces, win) ** 2, axis=1))
+    levels = np.sort(levels)[::-1]
+    loud = float(np.mean(levels[: max(1, int(len(levels) * 0.3))]))
+    return 20 * np.log10(max(loud, 1e-9))
+
+
+def peak_db(data):
+    import numpy as np
+    return 20 * np.log10(max(float(np.max(np.abs(data))) if data.size else 0.0, 1e-9))
+
+
+def even_gain_db(data, rate):
+    """How much to turn a sound up (or down, if negative) for even volume."""
+    return min(EVEN_TARGET_DB - loudness_db(data, rate), EVEN_PEAK_DB - peak_db(data))
+
+
+def even_copy(f, inside, cache):
+    """The levelled copy of a sound, as (file, name inside the package),
+    under sounds/even/; made once and kept in cache. A file that can't be
+    read goes in unchanged."""
+    out_inside = "sounds/even/" + inside[len("sounds/"):]
+    ext = f.suffix.lower()
+    if ext == ".ogg":
+        out_inside = out_inside[:-4] + ".mp3"
+    out = cache / out_inside
+    if not out.exists() or out.stat().st_mtime < f.stat().st_mtime:
+        soundfile = _soundfile()
+        try:
+            data, rate = soundfile.read(str(f))
+        except Exception:
+            return f, out_inside
+        data = data * 10 ** (even_gain_db(data, rate) / 20)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        soundfile.write(str(out), data, rate, format="WAV" if ext == ".wav" else "MP3")
+    return out, out_inside
 
 
 def main(args):
