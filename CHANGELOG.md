@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.22: Updater
+## v0.22: Updater (confirmed with NVDA, 2026-12-08)
 - `mud update` (Ctrl+Shift+Alt+U) checks this project's GitHub Releases
   page for a newer version. `mud update install` downloads the newest one
   and reinstalls the package inside Mudlet, keeping your settings.

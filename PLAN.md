@@ -300,7 +300,7 @@ started them again.
   they come back in the next area; with stay on they stay off across areas,
   volume changes and a restart.
 
-### v0.22: Updater (built, waiting for NVDA test)
+### v0.22: Updater (confirmed with NVDA, 2026-12-08)
 So new versions install from inside Mudlet instead of by hand.
 - New versions go on the GitHub repository's Releases page
   (liseo21/Samsara-mushpack-port-to-mudlet, public). Each release has the
