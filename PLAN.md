@@ -272,6 +272,34 @@ yourself while in another window and listen.
 - Checklist: set it to channels; go to another window; get a page; hear
   it; come back, nothing is read twice; set it off, silence.
 
+### v0.20: Find lines with no sound (confirmed with NVDA, 2026-12-08)
+So silent game lines (like "You head down the stairs." was) can be found in
+bulk instead of one at a time.
+- Setting, off at first: `mud quiet on` saves each game line that no sound
+  played for to `quiet_lines.txt` in the profile, once each (no repeats).
+  Lines the soundpack hides and blank lines are skipped.
+- `mud quiet off` stops; `mud quiet` says whether it's on and how many lines
+  are saved; `mud quiet open` opens the file in a text editor; `mud quiet
+  clear` empties it.
+- Then send the file (or the lines you want sounds for), and they go into
+  `EXTRA_TRIGGERS`.
+- Checklist: turn it on, walk about, `mud quiet` counts lines; open the file,
+  lines with sounds (like stairs) aren't in it; turn it off, the count stops.
+
+### v0.21: Music and ambience on their own keys (confirmed with NVDA, 2026-12-08)
+Found while playing: `ss` stopped music and ambience, but the next area
+started them again.
+- Ctrl+Shift+M music on or off, Ctrl+Shift+A ambience on or off
+  (`mud music toggle`, `mud ambience toggle`); `mud music on`, `off`, and
+  `mud music` to say which; the same for ambience. `ss` turns both off.
+- Settings, off at first: `mud music stay on`, `mud ambience stay on`. Once
+  turned off, that kind stays off in new areas and after a restart, until
+  turned on.
+- Volume changes don't start music or ambience that's off.
+- Checklist: each key turns only its own sound off and on; with stay off
+  they come back in the next area; with stay on they stay off across areas,
+  volume changes and a restart.
+
 ## Setup found
 - Mudlet 4.19.0 is installed at
   `%LOCALAPPDATA%\Mudlet_64_\app-4.19.0\Mudlet.exe`.

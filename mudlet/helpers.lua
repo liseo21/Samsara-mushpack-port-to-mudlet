@@ -40,6 +40,11 @@ function inferno.loadSettings()
     end
   end
   inferno.updatePath()
+  -- Music or ambience stays off after a restart only when set to stay off.
+  for _, kind in ipairs({ "music", "ambience" }) do
+    inferno.loopsOff[kind] = inferno.settings[kind .. "Stays"] == true
+      and inferno.settings[kind .. "Off"] == true
+  end
 end
 
 -- Tidy a folder path: forward slashes, no quotes, ends with "/".
@@ -176,6 +181,10 @@ function ppi.play(file, loop, pan, vol)
   if not file then
     return 0
   end
+  -- The line being handled has a sound (for "mud quiet").
+  if inferno.quiet then
+    inferno.quiet.soundPlayed()
+  end
   file = inferno.soundFile(file) or inferno.standIn(file)
   if not file then
     return 0
@@ -184,9 +193,14 @@ function ppi.play(file, loop, pan, vol)
   local id = inferno.nextSoundId
   local looping = (loop == 1)
   vol = inferno.clampVolume(vol)
-  inferno.startSound(id, file, looping, vol)
+  -- Loops are area music and ambience. While one kind is off, its loops
+  -- are remembered but not started, so turning it on can start them.
+  local kind = looping and inferno.loopKind(file)
+  if not (kind and inferno.loopsOff[kind]) then
+    inferno.startSound(id, file, looping, vol)
+  end
   if looping then
-    inferno.loops[id] = { file = file, vol = vol }
+    inferno.loops[id] = { file = file, vol = vol, kind = kind }
   end
   return id
 end
@@ -289,6 +303,13 @@ function ppi.stop(id)
       stopSounds({ tag = "inferno" .. loopId })
     end
     inferno.loops = {}
+    -- A new area: music and ambience come back, unless that kind is set
+    -- to stay off ("mud music stay on", "mud ambience stay on").
+    for kind in pairs(inferno.loopsOff) do
+      if not inferno.settings[kind .. "Stays"] then
+        inferno.loopsOff[kind] = false
+      end
+    end
   elseif id and id > 0 then
     stopSounds({ tag = "inferno" .. id })
     inferno.loops[id] = nil
@@ -305,7 +326,96 @@ function ppi.slideVol(vol, id, time)
   end
   loop.vol = inferno.clampVolume(vol)
   stopSounds({ tag = "inferno" .. id })
+  if inferno.loopsOff[loop.kind] then
+    return
+  end
   inferno.startSound(id, loop.file, true, loop.vol, tonumber(time))
+end
+
+------------------------------------------------------------------
+-- Music and ambience on or off, each on its own
+-- ("mud music", Ctrl+Shift+M; "mud ambience", Ctrl+Shift+A; "ss" both).
+-- Turning one off keeps its loops remembered, so it can start again.
+-- With "mud music stay on" (off at first) music stays off in new areas
+-- and after Mudlet restarts, until you turn it on; ambience the same.
+------------------------------------------------------------------
+inferno.loopsOff = inferno.loopsOff or { music = false, ambience = false }
+inferno.loopKeys = { music = "Ctrl+Shift+M", ambience = "Ctrl+Shift+A" }
+
+-- Ambience files are in music/am/; other loops are music.
+function inferno.loopKind(file)
+  if file:find("music/am/", 1, true) then
+    return "ambience"
+  end
+  return "music"
+end
+
+local function capital(word)
+  return word:sub(1, 1):upper() .. word:sub(2)
+end
+
+-- Turn one kind off, without speaking. Returns what to say.
+function inferno.loopOff(kind)
+  for loopId, loop in pairs(inferno.loops) do
+    if loop.kind == kind then
+      stopSounds({ tag = "inferno" .. loopId })
+    end
+  end
+  inferno.loopsOff[kind] = true
+  inferno.settings[kind .. "Off"] = true
+  inferno.saveSettings()
+  if inferno.settings[kind .. "Stays"] then
+    return capital(kind) .. " off until you turn it on (mud " .. kind .. " on, or "
+      .. inferno.loopKeys[kind] .. ")."
+  end
+  return capital(kind) .. " stopped until the next area."
+end
+
+function inferno.loopOn(kind)
+  inferno.loopsOff[kind] = false
+  inferno.settings[kind .. "Off"] = false
+  inferno.saveSettings()
+  for loopId, loop in pairs(inferno.loops) do
+    if loop.kind == kind then
+      inferno.startSound(loopId, loop.file, true, loop.vol)
+    end
+  end
+  return capital(kind) .. " on."
+end
+
+-- "ss": music and ambience both off.
+function inferno.stopAllLoops()
+  inferno.say(inferno.loopOff("music") .. " " .. inferno.loopOff("ambience"))
+end
+
+-- "mud music ..." and "mud ambience ...".
+function inferno.loopCommand(kind, rest)
+  local word = rest:lower()
+  local stays = inferno.settings[kind .. "Stays"] and "on" or "off"
+  if word == "" then
+    inferno.say(capital(kind) .. " is " .. (inferno.loopsOff[kind] and "off" or "on")
+      .. ". Staying off in new areas is " .. stays .. ".")
+  elseif word == "off" then
+    inferno.say(inferno.loopOff(kind))
+  elseif word == "on" then
+    inferno.say(inferno.loopOn(kind))
+  elseif word == "toggle" then
+    if inferno.loopsOff[kind] then
+      inferno.say(inferno.loopOn(kind))
+    else
+      inferno.say(inferno.loopOff(kind))
+    end
+  elseif word == "stay" then
+    inferno.say(capital(kind) .. " staying off in new areas is " .. stays .. ".")
+  elseif word == "stay on" or word == "stay off" then
+    inferno.settings[kind .. "Stays"] = (word == "stay on")
+    inferno.saveSettings()
+    inferno.say(word == "stay on"
+      and "Once you turn " .. kind .. " off, it stays off until you turn it on."
+      or capital(kind) .. " comes back in the next area after you stop it.")
+  else
+    inferno.say("Type: mud " .. kind .. " on, off, toggle, stay on or stay off")
+  end
 end
 
 ------------------------------------------------------------------
@@ -370,6 +480,9 @@ function inferno.newLine()
   if inferno.background then
     inferno.background.noteLine(line)
   end
+  if inferno.quiet then
+    inferno.quiet.noteLine(line)
+  end
 end
 
 -- Returns true if this trigger should run. keep: the trigger lets later
@@ -402,6 +515,22 @@ Sounds and volume:
   mud sounds missing  list the soundpack's sounds that aren't in the folder
   mud sounds standins on, mud sounds standins off   play close matches for
                           missing sounds, or stay silent (off at first)
+  mud quiet on        save game lines no sound played for, once each, to
+                          quiet_lines.txt in the profile (off at first)
+  mud quiet off       stop saving them
+  mud quiet           say whether it's on, and how many lines are saved
+  mud quiet open      open the saved lines in a text editor
+  mud quiet clear     empty the saved lines
+  mud music           say whether music is on or off
+  mud music off       turn music off
+  mud music on        turn music on again
+  mud music toggle    music on or off (Ctrl+Shift+M)
+  mud music stay on   once off, music stays off in new areas and after
+                          Mudlet restarts, until you turn it on (off at first)
+  mud music stay off  music comes back in the next area (the first setting)
+  mud ambience ...    the same for ambience: mud ambience, on, off,
+                          toggle (Ctrl+Shift+A), stay on, stay off
+  ss                  music and ambience both off
   mud test            play a test beep
   mud volume          say the three volumes
   mud volume KIND N   set general, music or ambience volume to N (0 to 100)
@@ -470,6 +599,8 @@ Speech:
 
 Keys:
   F5, F6, F7              volume down, up, choose which
+  Ctrl+Shift+M            music on or off
+  Ctrl+Shift+A            ambience on or off
   Shift+Enter             power (sends power to the game)
   Ctrl+Shift+Enter        feint (sends feint to the game)
   Ctrl+Shift+F12          game text speech on or off
@@ -487,7 +618,7 @@ Keys:
 
 Aliases (soundpack aliases):
   autotrack               autotracking on or off
-  ss                      stop music and ambience
+  ss                      music and ambience both off (see mud help sounds)
   craft on, craft off     show or hide crafting progress lines
   sew, jew, guns, cook, chem THING   prep THING on that skill
   elec THING, aero THING  prep THING on electron, on console
@@ -499,6 +630,10 @@ Aliases (soundpack aliases):
 Settings (all kept between sessions):
   Sound folder            mud sounds FOLDER, or mud sounds package
   Stand-in sounds         mud sounds standins on, mud sounds standins off
+                          (off at first)
+  Save quiet lines        mud quiet on, mud quiet off (off at first)
+  Music stays off         mud music stay on, mud music stay off (off at first)
+  Ambience stays off      mud ambience stay on, mud ambience stay off
                           (off at first)
   Volumes                 mud volume, or F5, F6, F7
   Spoken times in history mud history timestamps, or Alt+Shift+T
@@ -598,6 +733,10 @@ function inferno.command(args)
     inferno.reader.command(rest)
   elseif cmd == "background" then
     inferno.background.command(rest)
+  elseif cmd == "quiet" then
+    inferno.quiet.command(rest)
+  elseif cmd == "music" or cmd == "ambience" then
+    inferno.loopCommand(cmd, rest)
   elseif cmd == "clear" or cmd == "echo" or cmd == "blanks" then
     inferno.optionCommand(cmd, rest)
   else

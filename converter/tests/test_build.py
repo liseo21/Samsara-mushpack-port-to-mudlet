@@ -39,7 +39,7 @@ class BuildTests(unittest.TestCase):
         scripts = self.root.findall(".//ScriptPackage//Script")
         self.assertEqual([s.find("name").text for s in scripts],
                          ["helpers", "sound list", "substitutions", "background speech",
-                          "channel history",
+                          "quiet lines", "channel history",
                           "recent lines", "soundpack"])
         code = scripts[0].find("script").text
         self.assertIn("function ppi.play", code)
@@ -191,7 +191,7 @@ class BuildTests(unittest.TestCase):
                     if line.strip().startswith("mud ")}
         self.assertEqual(commands, {"help", "sounds", "test", "volume", "history", "speech",
                                     "lines", "review", "log", "interrupt", "subst",
-                                    "background"})
+                                    "background", "quiet", "music", "ambience"})
         for cmd in commands:
             self.assertIn(f'cmd == "{cmd}"', code)
 
@@ -455,6 +455,65 @@ class BuildTests(unittest.TestCase):
         self.assertIn("nvdaControllerClient32.dll", helper)
         self.assertIn("FrontProcess() -eq $mudlet", helper)
 
+    def test_quiet_lines_wired(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        quiet = build.QUIET.read_text(encoding="utf-8")
+        reader = build.READER.read_text(encoding="utf-8")
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        self.assertIn("inferno.quiet.command(rest)", code)
+        for word in ("on", "off", "open", "clear"):
+            self.assertIn(f"mud quiet {word}", help_block)
+            self.assertIn(f'"{word}"', quiet.split("function q.command(", 1)[1])
+        self.assertIn("mud quiet on", "\n".join(self.help_topic(help_block, "settings")))
+        # Off unless turned on.
+        self.assertIn("inferno.settings.quiet == true", quiet)
+        # New lines, sounds played and hidden lines all reach it.
+        self.assertIn("inferno.quiet.noteLine(line)", code)
+        play = code.split("function ppi.play(", 1)[1].split("\nend", 1)[0]
+        self.assertIn("inferno.quiet.soundPlayed()", play)
+        self.assertIn("inferno.quiet.lineHidden()", reader)
+        # Only unmarked, new, non-blank lines are saved.
+        flush = quiet.split("function q.flush()", 1)[1].split("\nend", 1)[0]
+        for check in ("not entry.sounded", "not entry.hidden", 'text:find("%a")',
+                      "not seen[text]"):
+            self.assertIn(check, flush)
+        self.assertIn('"/quiet_lines.txt"', quiet)
+
+    def test_music_and_ambience_on_off_wired(self):
+        code = build.HELPERS.read_text(encoding="utf-8")
+        help_block = code.split("inferno.helpText = [[", 1)[1].split("]]", 1)[0]
+        keys = {k.find("name").text: k.find("script").text
+                for k in self.root.findall(".//KeyPackage//Key")}
+        self.assertEqual(keys["Ctrl+Shift+M music on or off"], 'inferno.command("music toggle")')
+        self.assertEqual(keys["Ctrl+Shift+A ambience on or off"],
+                         'inferno.command("ambience toggle")')
+        self.assertIn('inferno.loopCommand(cmd, rest)', code)
+        for words in ("Ctrl+Shift+M", "Ctrl+Shift+A", "mud music stay on", "mud music stay off",
+                      "mud ambience", "mud music toggle"):
+            self.assertIn(words, help_block)
+        settings = "\n".join(self.help_topic(help_block, "settings"))
+        self.assertIn("mud music stay on", settings)
+        self.assertIn("mud ambience stay on", settings)
+        command = code.split("function inferno.loopCommand(", 1)[1].split("\nend", 1)[0]
+        for word in ('"off"', '"on"', '"toggle"', '"stay"', '"stay on"', '"stay off"'):
+            self.assertIn(word, command)
+        # ss turns both off, remembering them.
+        aliases = {a.find("name").text: a.find("script").text
+                   for a in self.root.findall(".//AliasPackage//Alias")}
+        self.assertEqual(aliases["ss"], "inferno.stopAllLoops()")
+        # Ambience is told apart from music by its folder.
+        self.assertIn('file:find("music/am/", 1, true)', code)
+        # Off loops aren't started, by a new area or a volume change.
+        play = code.split("function ppi.play(", 1)[1].split("\nend", 1)[0]
+        self.assertIn("inferno.loopsOff[kind]", play)
+        slide = code.split("function ppi.slideVol(", 1)[1].split("\nend", 1)[0]
+        self.assertLess(slide.index("inferno.loopsOff[loop.kind]"), slide.index("startSound"))
+        # A new area brings them back unless set to stay off (off at first).
+        stop = code.split("function ppi.stop(", 1)[1].split("\nend", 1)[0]
+        self.assertIn('if not inferno.settings[kind .. "Stays"] then', stop)
+        load = code.split("function inferno.loadSettings(", 1)[1].split("\nend", 1)[0]
+        self.assertIn('inferno.settings[kind .. "Stays"] == true', load)
+
     @unittest.skipUnless(sys.platform == "win32", "needs Windows PowerShell")
     def test_helper_script_parses(self):
         import subprocess
@@ -471,7 +530,7 @@ class BuildTests(unittest.TestCase):
         self.assertLess(start.index("if vol <= 0 then"), start.index("playSoundFile("))
         # Loops are remembered even when silent, so turning up restarts them.
         play = code.split("function ppi.play(", 1)[1].split("\nend", 1)[0]
-        self.assertIn("inferno.loops[id] = { file = file, vol = vol }", play)
+        self.assertIn("inferno.loops[id] = { file = file, vol = vol, kind = kind }", play)
         slide = code.split("function ppi.slideVol(", 1)[1].split("\nend", 1)[0]
         self.assertIn("inferno.startSound(id, loop.file, true, loop.vol", slide)
         # Mudlet ignores key when stopping sounds, so each has its own tag.

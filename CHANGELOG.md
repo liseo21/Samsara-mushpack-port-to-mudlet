@@ -1,5 +1,59 @@
 # Changelog
 
+## v0.21: Music and ambience on their own keys (confirmed with NVDA, 2026-12-08)
+- Found while playing: `ss` stopped music and ambience, but the next area
+  started them again.
+- Ctrl+Shift+M turns music on or off, and Ctrl+Shift+A ambience
+  (`mud music toggle`, `mud ambience toggle`). `mud music on`,
+  `mud music off` and `mud music` too, and the same for ambience. `ss`
+  turns both off.
+- New settings, off at first: `mud music stay on` keeps music off in new
+  areas, and after Mudlet restarts, until you turn it on. `mud ambience
+  stay on` does the same for ambience. Off, they come back in the next
+  area as before.
+- Turning a volume up or down doesn't start music or ambience that's off.
+
+### NVDA checklist
+1. Run `py converter/build.py --with-sounds`. Remove InfernoMOO and
+   install `build\InfernoMOO-with-sounds.mpackage`. NVDA reads "InfernoMOO
+   soundpack 0.21 loaded".
+2. Press Ctrl+Shift+M. NVDA says "Music stopped until the next area." The
+   music stops but the ambience keeps playing. Press it again: "Music on."
+3. Press Ctrl+Shift+A: only the ambience stops. Press it again to turn it on.
+4. Type `ss`: both stop. Walk to another area: both come back.
+5. Type `mud music stay on`, then press Ctrl+Shift+M. NVDA says music is
+   off until you turn it on. Walk through a few areas: no music, ambience
+   still plays.
+6. Press F7 until music volume, then F6: music stays off.
+7. Close and reopen Mudlet. Walk to another area: still no music.
+8. Type `mud music`: NVDA says music is off and stays off. Press
+   Ctrl+Shift+M: the music for where you are starts.
+9. Type `mud music stay off`, and `mud help sounds` lists the new commands.
+
+## v0.20: Find lines with no sound (confirmed with NVDA, 2026-12-08)
+- New setting, off at first: `mud quiet on` saves every game line no sound
+  played for to `quiet_lines.txt` in the profile folder, once each. Blank
+  lines and lines the soundpack hides are skipped. Send the lines you want
+  sounds for, and they go into `EXTRA_TRIGGERS`, as the stairs did.
+- `mud quiet off` stops; `mud quiet` says whether it's on and how many
+  lines are saved; `mud quiet open` opens the file in a text editor;
+  `mud quiet clear` empties it.
+
+### NVDA checklist
+1. Run `py converter/build.py --with-sounds`. Remove InfernoMOO and
+   install `build\InfernoMOO-with-sounds.mpackage`. NVDA reads "InfernoMOO
+   soundpack 0.20 loaded".
+2. Type `mud quiet`. NVDA says it's off, with 0 lines saved.
+3. Type `mud quiet on`. Walk around a few rooms, go up and down stairs,
+   look at things.
+4. Type `mud quiet`. NVDA says some lines are saved.
+5. Type `mud quiet open`. A text editor opens with the lines. Room
+   descriptions and the like are there; "You head down the stairs." isn't
+   (it has a sound now).
+6. Type `mud quiet off`, walk a bit, and `mud quiet`: the count stays the
+   same.
+7. Type `mud quiet clear`, then `mud quiet`: 0 lines saved.
+
 ## v0.19: Speech while you're in another window (confirmed with NVDA, 2026-12-08)
 - New setting, off at first: `mud background channels` reads channel
   messages, pages and mail through NVDA while Mudlet isn't the window in

@@ -7,6 +7,8 @@ the NVDA screen reader. See [PLAN.md](PLAN.md) for how it was built and
 ## What it does
 - All 560 soundpack triggers, with their sounds, area music and ambience.
 - Volume keys (F5, F6, F7), saved between sessions.
+- Music and ambience on or off on their own keys (Ctrl+Shift+M,
+  Ctrl+Shift+A), and they can stay off in every area.
 - Channel history with the same Alt keys as MUSHclient.
 - Ctrl+1 to Ctrl+0 to read recent lines of output, and Ctrl+Shift keys to
   move through the output.
@@ -83,12 +85,43 @@ and a topic: `sounds`, `history`, `lines`, `review`, `speech`, `log`, `keys`, `a
 | `mud speech toggle`, or `tts` | Game text speech on or off (Ctrl+Shift+F12) |
 | `mud speech on` / `off`, or `tts on` / `tts off` | Turn game text speech on or off |
 
+## Finding lines with no sound
+Off at first. When on, every game line that no sound played for is saved,
+once each, to `quiet_lines.txt` in the profile folder. Send the lines you'd
+like sounds for, and they can be added (see `EXTRA_TRIGGERS` below).
+Blank lines and lines the soundpack hides aren't saved.
+
+| Command | What it does |
+|---|---|
+| `mud quiet on`, `mud quiet off` | Start or stop saving lines with no sound |
+| `mud quiet` | Say whether it's on, and how many lines are saved |
+| `mud quiet open` | Open the saved lines in a text editor |
+| `mud quiet clear` | Empty the saved lines |
+
+## Music and ambience on or off
+Music and ambience each turn on and off on their own. `ss` turns both off.
+At first they come back in the next area, as in MUSHclient. Set one to stay
+off, and once you turn it off it stays off in every area, and after Mudlet
+restarts, until you turn it on.
+
+| Key | Command | What it does |
+|---|---|---|
+| Ctrl+Shift+M | `mud music toggle` | Music on or off |
+| | `mud music on`, `mud music off` | Turn music on or off |
+| | `mud music stay on`, `mud music stay off` | Music stays off in new areas, or comes back (off at first) |
+| | `mud music` | Say whether music is on, and whether it stays off |
+| Ctrl+Shift+A | `mud ambience toggle` | Ambience on or off |
+| | `mud ambience on`, `mud ambience off`, `mud ambience stay on`, `mud ambience stay off`, `mud ambience` | The same for ambience |
+| | `ss` | Music and ambience both off |
+
 ## Keys
 | Key | What it does |
 |---|---|
 | F5 | Chosen volume down (`mud volume down`) |
 | F6 | Chosen volume up (`mud volume up`) |
 | F7 | Choose general, music or ambience volume (`mud volume next`) |
+| Ctrl+Shift+M | Music on or off (`mud music toggle`) |
+| Ctrl+Shift+A | Ambience on or off (`mud ambience toggle`) |
 | Shift+Enter | Sends `power` to the game |
 | Ctrl+Shift+Enter | Sends `feint` to the game |
 | Ctrl+Shift+F12 | Game text speech on or off (`mud speech toggle`, or type `tts`) |
@@ -209,7 +242,7 @@ and time, in the profile's `log` folder (for example
 | Type | What it does |
 |---|---|
 | `autotrack` | Autotracking on or off |
-| `ss` | Stop music and ambience |
+| `ss` | Music and ambience both off (see Music and ambience on or off) |
 | `craft on`, `craft off` | Show or hide crafting progress lines |
 | `sew`, `jew`, `guns`, `cook`, `chem` THING | `prep THING on` that skill |
 | `elec` THING, `aero` THING | `prep THING on electron`, `on console` |
@@ -231,6 +264,9 @@ All kept between sessions:
 | Start logging by itself | `mud log auto on`, `mud log auto off` (off at first) |
 | Substitutions | `mud subst on`, `mud subst off` (off at first), and those you add |
 | Stop speech when you press Enter | `mud interrupt on`, `mud interrupt off`, or Ctrl+Alt+Enter (off at first) |
+| Save lines with no sound | `mud quiet on`, `mud quiet off` (off at first) |
+| Music stays off once turned off | `mud music stay on`, `mud music stay off` (off at first) |
+| Ambience stays off once turned off | `mud ambience stay on`, `mud ambience stay off` (off at first) |
 | Speech while you're in another window | `mud background channels`, `mud background all`, `mud background off` (off at first) |
 | Clear the input line after each command | `mud clear on`, `mud clear off`; `mud clear` says which (Mudlet's own setting; off keeps your command, selected) |
 | Show your sent commands in the output | `mud echo on`, `mud echo off`; `mud echo` says which (Mudlet's own setting) |
@@ -250,6 +286,7 @@ All kept between sessions:
 - `mudlet/history.lua`: channel history.
 - `mudlet/reader.lua`: substitutions (the soundpack's own reader).
 - `mudlet/background.lua`: speech while you're in another window.
+- `mudlet/quiet.lua`: saving lines with no sound (`mud quiet`).
 - `mudlet/helper/`: its helper (`speak.ps1`, run by 32-bit PowerShell) and
   NVDA's 32-bit `nvdaControllerClient32.dll`, from the MUSHclient Samsara
   folder. Both go in every package's `helper` folder.

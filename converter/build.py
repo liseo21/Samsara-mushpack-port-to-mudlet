@@ -18,7 +18,7 @@ from xml.etree import ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import convert  # noqa: E402
 
-VERSION = "0.19"
+VERSION = "0.21"
 PACKAGE = "InfernoMOO"
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,6 +27,7 @@ HISTORY = ROOT / "mudlet" / "history.lua"
 LINES = ROOT / "mudlet" / "lines.lua"
 READER = ROOT / "mudlet" / "reader.lua"
 BACKGROUND = ROOT / "mudlet" / "background.lua"
+QUIET = ROOT / "mudlet" / "quiet.lua"
 # The background speech helper and NVDA's 32-bit controller file, put in
 # the package's helper folder (Mudlet unpacks it into the profile).
 HELPER = ROOT / "mudlet" / "helper"
@@ -124,6 +125,10 @@ KEYS = [
     ("F5 volume down", KEY_F5, MOD_NONE, 'inferno.command("volume down")'),
     ("F6 volume up", KEY_F6, MOD_NONE, 'inferno.command("volume up")'),
     ("F7 choose volume", KEY_F7, MOD_NONE, 'inferno.command("volume next")'),
+    ("Ctrl+Shift+M music on or off", ord("M"), MOD_CTRL | MOD_SHIFT,
+     'inferno.command("music toggle")'),
+    ("Ctrl+Shift+A ambience on or off", ord("A"), MOD_CTRL | MOD_SHIFT,
+     'inferno.command("ambience toggle")'),
     ("Shift+Enter power", KEY_RETURN, MOD_SHIFT, 'expandAlias("power")'),
     ("Ctrl+Shift+Enter feint", KEY_RETURN, MOD_CTRL | MOD_SHIFT, 'expandAlias("feint")'),
     # MushReader's speech on/off key.
@@ -246,6 +251,14 @@ def extra_triggers(start):
             for i, (regex, sequence, code) in enumerate(EXTRA_TRIGGERS)]
 
 
+# Soundpack aliases that run the soundpack's own code instead. "ss"
+# stopped music and ambience with ppi.stop(0); this stops them the same way
+# but remembers them, so they can stay off or start again.
+ALIAS_SCRIPTS = {
+    "ss": "inferno.stopAllLoops()",
+}
+
+
 def make_package_xml():
     helpers = HELPERS.read_text(encoding="utf-8").replace("@VERSION@", VERSION)
     plugin = convert.read_plugin(SOURCE_PLUGIN)
@@ -274,8 +287,8 @@ def make_package_xml():
              'if not word or word == "" then word = "toggle" end\n'
              'inferno.command("speech " .. word)')
     for a in convert.read_aliases(plugin):
-        alias_el(group, a.match, convert.alias_regex(a), convert.alias_script(a),
-                 active=a.enabled)
+        script = ALIAS_SCRIPTS.get(a.match) or convert.alias_script(a)
+        alias_el(group, a.match, convert.alias_regex(a), script, active=a.enabled)
 
     ET.SubElement(root, "ActionPackage")
 
@@ -285,6 +298,7 @@ def make_package_xml():
     script_el(sgroup, "sound list", sound_list_lua())
     script_el(sgroup, "substitutions", READER.read_text(encoding="utf-8"))
     script_el(sgroup, "background speech", BACKGROUND.read_text(encoding="utf-8"))
+    script_el(sgroup, "quiet lines", QUIET.read_text(encoding="utf-8"))
     script_el(sgroup, "channel history", HISTORY.read_text(encoding="utf-8"))
     script_el(sgroup, "recent lines", LINES.read_text(encoding="utf-8"))
     script_el(sgroup, "soundpack", main_script)
