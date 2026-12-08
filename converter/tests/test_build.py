@@ -669,6 +669,10 @@ class BuildTests(unittest.TestCase):
             for f in extra.glob("*.ogg"):
                 self.assertIn(f"extra/{f.name}", used, f.name)
                 self.assertIn(f.name + ":", sources)
+            # v0.25: Kenney sounds for switches and computer buttons.
+            for name, instead in (("inv/switch.ogg", "extra/switch.ogg"),
+                                  ("computer/button.ogg", "extra/computer_button.ogg")):
+                self.assertIn(f'["{name}"] = "{instead}"', code)
         tool = (build.ROOT / "tools" / "prepare_extra.py").read_text(encoding="utf-8")
         for longest in re.findall(r'\.ogg"?,\s*([\d.]+),', tool):
             self.assertLessEqual(float(longest), 3.0)

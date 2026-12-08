@@ -279,14 +279,15 @@ inferno.standins = {
   ["inv/cig_smoke.ogg"] = "inv/smoke.ogg",
   ["inv/cig_light.ogg"] = "inv/light_on.ogg",
   ["inv/cig_out.ogg"] = "inv/light_off.ogg",
-  ["inv/switch.ogg"] = "inv/button.ogg",
+  ["inv/switch.ogg"] = "extra/switch.ogg",
   ["inv/put.ogg"] = "inv/stow.ogg",
-  ["computer/button.ogg"] = "computer/1.ogg",
+  ["computer/button.ogg"] = "extra/computer_button.ogg",
   ["combat/swings/chlunge.ogg"] = "combat/swings/lunge.ogg",
   ["combat/swings/snap.ogg"] = "combat/snap.ogg",
   ["craft/dig/debris.ogg"] = "craft/dig/1.ogg",
   -- v0.23: free (CC0) sounds found for the rest, trimmed and levelled, in
-  -- extra/ (see extra/SOURCES.txt); and two more from the soundpack.
+  -- extra/ (see extra/SOURCES.txt; v0.25 swapped some for Kenney's); and
+  -- two more from the soundpack.
   ["npcs/her/gruntsspecial 2.ogg"] = "npcs/her/grunts/special2.ogg", -- a typo
   ["npcs/attacks/3.ogg"] = "damage/stab.ogg",
   ["npcs/attacks/1.ogg"] = "extra/weapon_ready.ogg",

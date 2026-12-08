@@ -353,6 +353,16 @@ Found while playing: the music key only stopped music until the next area.
 - Checklist: the key keeps music off across areas; pressing it again brings
   it back; stay off makes it come back in the next area.
 
+### v0.25: Better stand-in sounds from Kenney (confirmed with NVDA, 2026-12-08)
+- You downloaded Kenney's UI, RPG, Casino and Impact packs (CC0); they're
+  unpacked in `new sounds\downloads\kenney\unpacked` (not in git).
+- `tools\prepare_extra.py` now takes Kenney files, and can mix several
+  into one (shrapnel is four metal hits). weapon_ready, payment and
+  shrapnel swapped; new switch and computer_button for inv/switch and
+  computer/button. No gulp in any pack, so player/drink is still missing.
+- SOUNDS_VERSION is 3, so the updater fetches the new sounds.
+- Checklist: the five sounds heard in play, short and even with the rest.
+
 
 ## Setup found
 - Mudlet 4.19.0 is installed at

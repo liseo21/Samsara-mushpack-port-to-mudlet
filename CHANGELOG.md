@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.25: Better stand-in sounds from Kenney (confirmed with NVDA, 2026-12-08)
+- Five stand-ins swapped for free (CC0) sounds from Kenney's packs:
+  a monster readying a weapon is now a blade being drawn, paying is coins,
+  shrapnel is a burst of metal bits, flicking a switch is a switch click,
+  and pressing a computer button is a click. They play with
+  `mud sounds standins on`, as before.
+- The sounds changed, so `mud update install` downloads them once more.
+
+### NVDA checklist
+1. Run `py converter/build.py --with-sounds`. Remove InfernoMOO and
+   install `build\InfernoMOO-with-sounds.mpackage`. NVDA reads "InfernoMOO
+   soundpack 0.25 loaded".
+2. Type `mud sounds standins on` if it isn't on already.
+3. When you can, hear the new sounds in the game: pay for something, flick
+   a switch, press a computer button, a monster readying a weapon, and
+   shrapnel. Each is short and about as loud as the rest.
+
 ## v0.24: Music and ambience stay off (confirmed with NVDA, 2026-12-08)
 - Ctrl+Shift+M, Ctrl+Shift+A, `ss`, `mud music off` and `mud ambience off`
   now keep the sound off in every area and after Mudlet restarts, until you

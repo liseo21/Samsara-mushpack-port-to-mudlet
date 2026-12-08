@@ -22,11 +22,11 @@ from xml.etree import ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import convert  # noqa: E402
 
-VERSION = "0.24"
+VERSION = "0.25"
 PACKAGE = "InfernoMOO"
 # Count this up whenever the sounds change, so "mud update install"
 # downloads them again. Releases with the same number share one sounds file.
-SOUNDS_VERSION = 2
+SOUNDS_VERSION = 3
 # Where releases are published (tools/release.py) and the updater looks.
 REPO = "liseo21/Samsara-mushpack-port-to-mudlet"
 
